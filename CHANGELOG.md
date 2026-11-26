@@ -26,6 +26,8 @@ Shared pet code: 0.4.11.
 - **The phone keeps its own screen.** The pet's picture never dims or goes dark by itself,
   and the settings that only make sense on the watch (Brightness, Screen, Wrist raise,
   Touch, the clock and the card) do not show.
+- **Carried or still**, from the phone's significant-motion sensor, so the pet can tell a
+  ride and "Off the grid" asks that it was carried, as on the watch.
 - **Dev log**, in the pet's Settings and off unless turned on: a meal log in the watch's
   format (time, kind of food, value, signal strength; no names, no addresses), which can be
   saved to Downloads or deleted from under the pet.
@@ -33,7 +35,5 @@ Shared pet code: 0.4.11.
 ### Known limits
 - The picture is drawn at the watch's size and enlarged, so small text is a little soft.
 - An open page stays open until closed; on the watch it returns to the pet when left alone.
-- The phone does not tell carried from still, so the pet cannot tell a ride, and "Off the
-  grid" does not ask that it was carried.
 - Networks on 5 and 6 GHz are eaten as well as 2.4 GHz, which the watch cannot hear, so a
   phone pet's diet may lean further toward Wi-Fi than a watch pet's.

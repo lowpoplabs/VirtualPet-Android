@@ -105,6 +105,24 @@ object Pet {
         val appearance: Int, val services: IntArray, val dataService: Int, val dataByte: Int, val rssi: Int
     )
 
+    /** Whether the phone has a sensor that tells when it starts being carried. Without one the pet makes no guess. */
+    fun motionSensor(present: Boolean) {
+        handler.post {
+            if (started) {
+                PetNative.motionSensor(present)
+            }
+        }
+    }
+
+    /** The phone has started being walked or driven about. Counts until the next Wi-Fi scan. */
+    fun moved() {
+        handler.post {
+            if (started) {
+                PetNative.moved()
+            }
+        }
+    }
+
     /** The meal log's name, in the app's private folder. It exists only once "Dev log" has been on. */
     const val MEAL_LOG = "foodlog.csv"
 

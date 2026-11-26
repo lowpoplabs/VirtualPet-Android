@@ -24,6 +24,7 @@
 #include "pet_app.h"
 #include "pet_food.h"
 #include "pet_hearing.h"
+#include "pet_motion.h"
 #include "pet_places.h"
 #include "pet_sense.h"
 
@@ -164,6 +165,36 @@ JNI(jboolean, mealLogOn)(JNIEnv *env, jobject self)
     return s_log != NULL;
 }
 
+/* ---- Motion: carried or still -----------------------------------------------------------
+ *
+ * The watch reads an accelerometer ten times a second. A phone cannot do
+ * that asleep without draining itself, but it has a sensor made for the
+ * question: "significant motion", which wakes the phone once when it starts
+ * being walked or driven about, and costs next to nothing while it waits.
+ * Kotlin (ListenService.kt) reports each time it fires. Nothing about the
+ * motion is kept but "moved since the last scan", and for rides the
+ * scrambled prints of the last few scans, in memory only, as on the watch.
+ */
+static bool s_has_motion;   /* the phone has the sensor */
+static bool s_moved;        /* it fired since the last scan */
+static pet_ride_t s_ride;
+
+JNI(void, motionSensor)(JNIEnv *env, jobject self, jboolean present)
+{
+    (void)env;
+    (void)self;
+    s_has_motion = present;
+    s_moved = false;
+    memset(&s_ride, 0, sizeof(s_ride));
+}
+
+JNI(void, moved)(JNIEnv *env, jobject self)
+{
+    (void)env;
+    (void)self;
+    s_moved = true;
+}
+
 /* ---- Hearing ------------------------------------------------------------------------ */
 
 void sense_init(uint32_t place_salt)
@@ -238,13 +269,29 @@ JNI(void, wifiEnd)(JNIEnv *env, jobject self)
         const pet_scan_t *heard;
         const hearing_cycle_t *c = hearing_end(&s_hearing, &heard);
         pet_scan_t scan = *heard;
-        scan.motion = 0;        /* no motion sensor is read yet */
+        /*
+         * As the watch does it: carried if the phone moved at all since the
+         * last scan, and riding if, while carried, the networks are going by.
+         * 0 = no sensor, 1 = lay still, 2 = was carried, 3 = rode.
+         */
+        int same = 0;
+        scan.motion = 0;
+        if (s_has_motion) {
+            scan.motion = s_moved ? 2 : 1;
+            if (pet_ride_scan(&s_ride, s_moved, c->ride_print, c->ride_prints, &same)) {
+                scan.motion = 3;
+            }
+        }
+        s_moved = false;
         pet_app_scan(&scan);
         if (s_log) {
+            static const char *const MOTION[4] = {"none", "still", "carried", "riding"};
             log_time();
-            fprintf(s_log, "scan,wifi,%d,,,n24=%d n5=%d n6=%d new24=%d new5=%d new6=%d ble=%d prints=%d names=%d\n",
+            fprintf(s_log, "scan,wifi,%d,,,n24=%d n5=%d n6=%d new24=%d new5=%d new6=%d ble=%d prints=%d names=%d "
+                           "motion=%s fixed=%d same=%d\n",
                     c->wifi_seen, s_band_heard[0], s_band_heard[1], s_band_heard[2], s_band_new[0],
-                    s_band_new[1], s_band_new[2], c->ble_seen, c->prints, c->matches);
+                    s_band_new[1], s_band_new[2], c->ble_seen, c->prints, c->matches,
+                    MOTION[scan.motion], c->ride_prints, same);
             fflush(s_log);
             log_battery();
         }

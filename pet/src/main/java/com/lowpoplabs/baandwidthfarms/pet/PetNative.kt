@@ -25,6 +25,8 @@ internal object PetNative {
     external fun setSurface(surface: Surface?)
     external fun wifiBegin()
     external fun wifiNetwork(bssid: ByteArray, ssid: String, sec: Int, rssi: Int, mhz: Int)
+    external fun motionSensor(present: Boolean)
+    external fun moved()
     external fun mealLogDelete()
     external fun mealLogOn(): Boolean
     external fun wifiEnd()

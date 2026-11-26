@@ -19,6 +19,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import android.hardware.TriggerEvent
+import android.hardware.TriggerEventListener
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
@@ -167,6 +171,33 @@ class ListenService : Service() {
         }
     }
 
+    /*
+     * Carried or still. "Significant motion" is a sensor that fires once when
+     * the phone starts being walked or driven about, waking it if need be,
+     * and then switches itself off; so it is asked for again each time. It
+     * needs no permission and says nothing of where the phone is.
+     */
+    private var sensors: SensorManager? = null
+    private var motion: Sensor? = null
+    private val onMotion = object : TriggerEventListener() {
+        override fun onTrigger(event: TriggerEvent?) {
+            Pet.moved()
+            motion?.let { sensors?.requestTriggerSensor(this, it) }
+        }
+    }
+
+    private fun startMotion() {
+        sensors = getSystemService(SensorManager::class.java)
+        motion = sensors?.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
+        val armed = motion?.let { sensors?.requestTriggerSensor(onMotion, it) } ?: false
+        Pet.motionSensor(armed)
+    }
+
+    private fun stopMotion() {
+        motion?.let { sensors?.cancelTriggerSensor(onMotion, it) }
+        Pet.motionSensor(false)
+    }
+
     private val shutdown = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             Pet.save()
@@ -231,6 +262,7 @@ class ListenService : Service() {
         // The pet may not be awake yet: the service can be started with no screen open.
         Pet.start(this, packageManager.getPackageInfo(packageName, 0).versionName ?: "", false)
         startBluetooth()
+        startMotion()
         if (wifiOn) {
             wifi = applicationContext.getSystemService(WifiManager::class.java)
             val filter = IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
@@ -248,6 +280,7 @@ class ListenService : Service() {
         if (started) {
             handler.removeCallbacks(wifiTimer)
             stopBluetooth()
+            stopMotion()
             if (wifiOn) {
                 try {
                     unregisterReceiver(wifiResults)

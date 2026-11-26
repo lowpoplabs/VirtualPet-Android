@@ -147,8 +147,14 @@ phone's Downloads folder, the other deletes it. With Dev log on, holding the
   `pet_host.c`), so the pet's picture never goes dark by itself and the
   watch-only settings rows are hidden.
 - Each Wi-Fi scan is one "scan" to the pet's places. Networks on 5 and
-  6 GHz are eaten too, which the watch cannot hear. Nothing reads the
-  motion sensor yet, so the pet does not know carried from still.
+  6 GHz are eaten too, which the watch cannot hear.
+- Carried or still comes from the phone's "significant motion" sensor,
+  which fires once when the phone starts being walked or driven about and
+  costs almost nothing while it waits. The pet is "carried" for a scan if it
+  fired since the scan before. From there the shared code tells a ride as
+  on the watch, by the networks going by, and "Off the grid" asks that the
+  phone was carried. The sensor needs no permission and says nothing of
+  where the phone is. A phone without one makes no guess.
 
 ## Working with the submodule
 
