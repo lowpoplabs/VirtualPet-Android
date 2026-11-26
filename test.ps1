@@ -14,7 +14,7 @@ $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
 $adb = Join-Path $sdk 'platform-tools\adb.exe'
 $cmake = Join-Path $sdk 'cmake\3.22.1\bin\cmake.exe'
 $tests = 'food_test', 'pet_core_test', 'pet_brain_test', 'pet_growth_test', 'pet_days_test',
-         'pet_places_test', 'pet_config_test', 'pet_hearing_test'
+         'pet_places_test', 'pet_config_test', 'pet_hearing_test', 'pet_ui_test'
 $target = @()
 if ($Device) { $target = '-s', $Device }
 

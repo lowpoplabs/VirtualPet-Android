@@ -71,7 +71,7 @@ apart: moving the submodule's pin moves LVGL with it.
 
 ## Tests
 
-The watch project's eight test programs (`VirtualPet/sim/*_test.c`) are
+The watch project's nine test programs (`VirtualPet/sim/*_test.c`) are
 built for Android too and run on a phone or emulator, to show the shared
 code behaves there as it does on the watch. Build first, then:
 
