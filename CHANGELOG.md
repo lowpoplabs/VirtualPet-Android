@@ -6,7 +6,7 @@ says which version of the watch project's shared pet code it was built with.
 
 ## 0.1.0 - 2026-11-26
 
-Shared pet code: 0.4.13.
+Shared pet code: 0.4.14.
 
 ### Added
 - **The pet on a phone.** The same pet as on the watch, built from the same code: the same
