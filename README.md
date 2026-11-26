@@ -10,7 +10,7 @@ to, pairs with or probes anything it hears. By **LowPopLabs**.
 
 **Status:** early. The whole pet runs on the phone: the watch's own screens,
 drawn by the shared code with LVGL, in a picture the size of the watch's
-screen enlarged to the width of the phone. Tap, hold and swipe work as on the
+screen shown at twice its size (or whatever whole multiple fits). Tap, hold and swipe work as on the
 watch, and the pet is saved between runs. Once allowed, it listens for
 Bluetooth and Wi-Fi in the background and eats what it hears, and starts
 listening again by itself after the phone restarts or the app is updated.
@@ -118,15 +118,23 @@ The file has the watch's columns, so the watch project's tools read it:
 ..\VirtualPet\sim\build\pet_replay.exe foodlog-phone-20261202-0900.csv --as-logged
 ```
 
-Two buttons appear under the pet while there is a log: one copies it to the
-phone's Downloads folder, the other deletes it. With Dev log on, holding the
+Two buttons appear on the "Phone settings" page while there is a log: one
+copies it to the phone's Downloads folder, the other deletes it. With Dev log on, holding the
 "Settings" title also previews every form, as on the watch.
 
 ## How it fits together
 
 - The shared app is laid out for the watch's 410x502 screen, so that is the
-  size it is drawn at here. The phone enlarges the picture, which makes
-  small text a little soft.
+  size it is drawn at here. It is shown at a whole multiple of that size,
+  the largest that fits (twice, on a 1080-pixel-wide phone), by repeating
+  pixels in `pet_host.c`. Stretching it to fill the width exactly made the
+  phone smooth it, which read as blur beside the phone's own text. The
+  price is a margin either side, and letters a little coarser than the
+  phone's own.
+- Under the picture is one line saying whether the pet is listening. All
+  the setting up (the listen switch, Wi-Fi after a restart, the meal log,
+  about and privacy) is on a "Phone settings" page, `SettingsActivity.kt`.
+  The pet's own settings are the watch's, on its menu.
 - The pet has one thread of its own (`Pet.kt`). Everything that calls the
   shared code runs there, because LVGL must not be called from two threads.
 - The app being out of sight is the watch's dark screen: nothing is drawn,

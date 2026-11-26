@@ -10,8 +10,8 @@ Shared pet code: 0.4.11.
 
 ### Added
 - **The pet on a phone.** The same pet as on the watch, built from the same code: the same
-  foods, growth, forms, screens and rules. Its picture is the watch's screen, enlarged to
-  the width of the phone; tap, hold and swipe work as on the watch, and the phone's back
+  foods, growth, forms, screens and rules. Its picture is the watch's screen at twice
+  its size; tap, hold and swipe work as on the watch, and the phone's back
   gesture closes an open page.
 - **Listening in the background** for Bluetooth and Wi-Fi, with the screen off and while the
   phone sleeps. It only listens: it never connects to, pairs with or answers anything.
@@ -30,10 +30,13 @@ Shared pet code: 0.4.11.
   ride and "Off the grid" asks that it was carried, as on the watch.
 - **Dev log**, in the pet's Settings and off unless turned on: a meal log in the watch's
   format (time, kind of food, value, signal strength; no names, no addresses), which can be
-  saved to Downloads or deleted from under the pet.
+  saved to Downloads or deleted from the Phone settings page.
+- **Phone settings**, a page of the phone's own: the listen switch, Wi-Fi after a restart,
+  the meal log, and what the app keeps.
 
 ### Known limits
-- The picture is drawn at the watch's size and enlarged, so small text is a little soft.
+- The picture is drawn at the watch's size and shown at twice that, so its letters are
+  coarser than the phone's own, and it does not fill the screen's width.
 - An open page stays open until closed; on the watch it returns to the pet when left alone.
 - Networks on 5 and 6 GHz are eaten as well as 2.4 GHz, which the watch cannot hear, so a
   phone pet's diet may lean further toward Wi-Fi than a watch pet's.

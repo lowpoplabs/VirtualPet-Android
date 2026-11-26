@@ -41,17 +41,35 @@ static _Alignas(64) uint16_t s_frame[SCREEN_W * SCREEN_H];
 static ANativeWindow *s_window;                 /* where it is shown; NULL while the app is out of sight */
 static pthread_mutex_t s_window_lock = PTHREAD_MUTEX_INITIALIZER;
 
-/* Copies the picture to the phone's screen, which enlarges it to fit. */
+/*
+ * How many of the phone's pixels each of the picture's is shown as, each
+ * way. A whole number: the picture is enlarged here by repeating pixels, so
+ * every edge stays sharp. Letting the phone stretch it to an in-between size
+ * smooths it, and that reads as blur beside the phone's own text.
+ */
+#define SCALE_MAX 4
+static int s_scale = 1;
+
+/* Copies the picture to the phone's screen, enlarged. */
 static void present(void)
 {
     pthread_mutex_lock(&s_window_lock);
     ANativeWindow_Buffer out;
     if (s_window && ANativeWindow_lock(s_window, &out, NULL) == 0) {
-        int rows = out.height < SCREEN_H ? out.height : SCREEN_H;
-        int cols = out.width < SCREEN_W ? out.width : SCREEN_W;
-        for (int y = 0; y < rows; y++) {
-            memcpy((uint16_t *)out.bits + (size_t)y * out.stride, &s_frame[y * SCREEN_W],
-                   (size_t)cols * sizeof(uint16_t));
+        static uint16_t wide[SCREEN_W * SCALE_MAX];
+        const int k = s_scale;
+        int cols = out.width < SCREEN_W * k ? out.width : SCREEN_W * k;
+        for (int y = 0; y < SCREEN_H; y++) {
+            const uint16_t *src = &s_frame[y * SCREEN_W];
+            for (int x = 0; x < SCREEN_W; x++) {
+                for (int i = 0; i < k; i++) {
+                    wide[x * k + i] = src[x];
+                }
+            }
+            for (int i = 0; i < k && y * k + i < out.height; i++) {
+                memcpy((uint16_t *)out.bits + (size_t)(y * k + i) * out.stride, wide,
+                       (size_t)cols * sizeof(uint16_t));
+            }
         }
         ANativeWindow_unlockAndPost(s_window);
     }
@@ -189,7 +207,7 @@ static pet_hal_t s_hal = {
     .dev_log_on = "on",
     .dev_log_about = "Dev log: \"on\" writes each meal to a log on this phone, for tuning: the "
                      "time, the kind of food, its value and the signal strength. No names and "
-                     "no addresses. Save or delete it from under the pet.",
+                     "no addresses. Save or delete it from Phone settings.",
     .version = s_version,
     /*
      * Left out on purpose: the phone's clock is right, there is no card, and
@@ -427,10 +445,11 @@ JNI(void, touch)(JNIEnv *env, jobject self, jint x, jint y, jboolean down)
 }
 
 /* The place on the phone's screen to show the picture, or null when it has gone. Called from the screen's thread. */
-JNI(void, setSurface)(JNIEnv *env, jobject self, jobject surface)
+JNI(void, setSurface)(JNIEnv *env, jobject self, jobject surface, jint scale)
 {
     LV_UNUSED(self);
     pthread_mutex_lock(&s_window_lock);
+    s_scale = scale < 1 ? 1 : (scale > SCALE_MAX ? SCALE_MAX : scale);
     if (s_window) {
         ANativeWindow_release(s_window);
         s_window = NULL;
@@ -438,7 +457,8 @@ JNI(void, setSurface)(JNIEnv *env, jobject self, jobject surface)
     if (surface) {
         s_window = ANativeWindow_fromSurface(env, surface);
         if (s_window) {
-            ANativeWindow_setBuffersGeometry(s_window, SCREEN_W, SCREEN_H, WINDOW_FORMAT_RGB_565);
+            ANativeWindow_setBuffersGeometry(s_window, SCREEN_W * s_scale, SCREEN_H * s_scale,
+                                             WINDOW_FORMAT_RGB_565);
         }
     }
     pthread_mutex_unlock(&s_window_lock);

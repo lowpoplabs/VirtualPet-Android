@@ -192,7 +192,7 @@ object Pet {
 
     internal fun touch(x: Int, y: Int, down: Boolean) = PetNative.touch(x, y, down)
 
-    internal fun setSurface(surface: android.view.Surface?) = PetNative.setSurface(surface)
+    internal fun setSurface(surface: android.view.Surface?, scale: Int) = PetNative.setSurface(surface, scale)
 
     private val loop = object : Runnable {
         override fun run() {

@@ -117,6 +117,24 @@ class ListenService : Service() {
         fun canHearBluetooth(c: Context) =
             c.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
 
+        /**
+         * Called when a screen of the app opens. If the owner has listening
+         * switched on and it is not running, or it started by itself with
+         * Wi-Fi held back, it is started afresh, whole, now that the app is
+         * in sight and Android allows it.
+         */
+        fun resume(c: Context) {
+            if (!wanted(c) || !canHearBluetooth(c)) {
+                return
+            }
+            if (running && wifiHeldBack) {
+                c.stopService(Intent(c, ListenService::class.java))
+            }
+            if (!running || wifiHeldBack) {
+                c.startForegroundService(Intent(c, ListenService::class.java))
+            }
+        }
+
         /** "Allow all the time": lets a listener started with no screen open hear Wi-Fi too. */
         fun canHearWifiAlways(c: Context) =
             c.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED

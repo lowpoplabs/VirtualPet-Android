@@ -46,6 +46,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:label="Phone settings" />
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

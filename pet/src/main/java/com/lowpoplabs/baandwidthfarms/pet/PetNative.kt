@@ -22,7 +22,7 @@ internal object PetNative {
     external fun describe(): String
     external fun takeSound(): ShortArray?
     external fun touch(x: Int, y: Int, down: Boolean)
-    external fun setSurface(surface: Surface?)
+    external fun setSurface(surface: Surface?, scale: Int)
     external fun wifiBegin()
     external fun wifiNetwork(bssid: ByteArray, ssid: String, sec: Int, rssi: Int, mhz: Int)
     external fun motionSensor(present: Boolean)

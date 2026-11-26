@@ -9,35 +9,45 @@ import android.view.SurfaceView
 
 /*
  * The pet's picture: the watch's own screen, drawn by the shared code at the
- * watch's size and enlarged to the width of the phone. Touches are passed
- * back in the picture's points, so taps and swipes work as on the watch.
+ * watch's size and shown at a whole multiple of it (twice, on most phones),
+ * the largest that fits. A whole multiple keeps every edge sharp; stretching
+ * to fill the width exactly would smooth the picture into a blur. Touches are
+ * passed back in the picture's points, so taps and swipes work as on the
+ * watch.
  */
 @SuppressLint("ViewConstructor")
 class PetView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
+
+    private var scale = 1
 
     init {
         holder.setFormat(PixelFormat.RGB_565)
         holder.addCallback(this)
     }
 
-    /* As wide as it is given, and as tall as the watch's shape then makes it. */
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-        var w = MeasureSpec.getSize(widthSpec)
-        var h = w * Pet.screenHeight / Pet.screenWidth
-        val room = MeasureSpec.getSize(heightSpec)
-        if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED && h > room) {
-            h = room
-            w = h * Pet.screenWidth / Pet.screenHeight
+        val wide = MeasureSpec.getSize(widthSpec)
+        val tall = MeasureSpec.getSize(heightSpec)
+        var k = wide / Pet.screenWidth
+        if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED) {
+            k = minOf(k, tall / Pet.screenHeight)
         }
-        setMeasuredDimension(w, h)
+        if (k >= 1) {
+            scale = k.coerceAtMost(4)
+            setMeasuredDimension(Pet.screenWidth * scale, Pet.screenHeight * scale)
+        } else {
+            // A screen narrower than the watch's: fit it, and let the phone shrink the picture.
+            scale = 1
+            setMeasuredDimension(wide, wide * Pet.screenHeight / Pet.screenWidth)
+        }
     }
 
-    override fun surfaceCreated(holder: SurfaceHolder) = Pet.setSurface(holder.surface)
+    override fun surfaceCreated(holder: SurfaceHolder) = Pet.setSurface(holder.surface, scale)
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
-        Pet.setSurface(holder.surface)
+        Pet.setSurface(holder.surface, scale)
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) = Pet.setSurface(null)
+    override fun surfaceDestroyed(holder: SurfaceHolder) = Pet.setSurface(null, scale)
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
