@@ -13,8 +13,8 @@ Shared pet code: 0.4.13.
   foods, growth, forms and rules, with the same words. The pet is drawn at the phone's own
   size, and a tap pats it.
 - **Screens made for a phone**: five tabs along the bottom. The Pet tab shows the pet, what
-  it just ate, its stomach and mood, what it wants, today's meals, where it is and today's
-  journal entry. The More tab has the pet's card (its name, its facts, its favourite
+  it just ate, its name (with Rename), its stomach and mood, what it wants, today's meals, where it is and today's
+  journal entry. The More tab has the pet's card (its facts, its favourite
   food, retiring and starting over), the pet's settings and the way to the phone's.
   Diet, Journal and Finds are not built yet.
 - **Listening in the background** for Bluetooth and Wi-Fi, with the screen off and while the

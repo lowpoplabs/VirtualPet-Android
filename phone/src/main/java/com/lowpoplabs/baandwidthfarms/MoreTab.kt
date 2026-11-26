@@ -8,13 +8,10 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.text.InputFilter
-import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.LinearInterpolator
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -24,8 +21,9 @@ import com.lowpoplabs.baandwidthfarms.pet.Pet
 
 /*
  * The More tab: the way to the pet's card, the pet's own settings, and the
- * phone's. The card is a second page of this tab: the pet's name, its facts,
- * its favourite food, and the two farewells (retiring and starting over).
+ * phone's. The card is a second page of this tab: the pet's facts, its
+ * favourite food, and the two farewells (retiring and starting over). The
+ * pet is named on its own tab.
  *
  * As on the Pet tab, the words and values come from the shared code (Pet.more
  * and Pet.card) and what is done goes back to it. The explaining paragraphs
@@ -179,13 +177,7 @@ class MoreTab(
             setOnClickListener { show(false) }
         }, LinearLayout.LayoutParams(wrap, wrap))
 
-        addView(LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, 0, 0)
-            addView(cardName, LinearLayout.LayoutParams(0, wrap, 1f))
-            addView(button("Rename") { askName() }, LinearLayout.LayoutParams(wrap, wrap))
-        })
+        addView(cardName.apply { setPadding(dp(4), 0, dp(4), 0) })
         addView(cardBell.apply { setPadding(dp(4), dp(6), dp(4), 0) })
 
         addView(facts.apply { layoutParams = LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(12) } })
@@ -237,27 +229,6 @@ class MoreTab(
             addView(text(15f, Look.DIM).apply { text = what }, LinearLayout.LayoutParams(dp(110), wrap))
             addView(text(15f, Look.TEXT).apply { text = value }, LinearLayout.LayoutParams(0, wrap, 1f))
         })
-    }
-
-    private fun askName() {
-        val box = EditText(activity).apply {
-            setText(card?.name ?: "")
-            setSelection(text.length)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            // The pet keeps twelve letters; the shared code cuts anything longer.
-            filters = arrayOf(InputFilter.LengthFilter(12))
-            hint = "Up to 12 letters"
-        }
-        val holder = FrameLayout(activity).apply {
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(box)
-        }
-        AlertDialog.Builder(activity)
-            .setTitle("Name your pet")
-            .setView(holder)
-            .setPositiveButton("Save") { _, _ -> Pet.rename(box.text.toString().trim()) }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     private fun chooseFavourite() {

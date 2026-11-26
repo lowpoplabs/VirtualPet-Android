@@ -1,13 +1,18 @@
 package com.lowpoplabs.baandwidthfarms
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.InputFilter
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -39,6 +44,15 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
     private fun dp(n: Int) = (n * dp).toInt()
 
     private val name = text(22f, Look.BRIGHT).apply { typeface = Typeface.DEFAULT_BOLD }
+    private val rename = text(14f, Look.TEXT).apply {
+        background = GradientDrawable().apply {
+            setColor(Look.PRESS)
+            cornerRadius = dp(10).toFloat()
+        }
+        setPadding(dp(14), dp(7), dp(14), dp(7))
+        setOnClickListener { askName() }
+    }
+    private var named = ""
     private val stage = text(14f, Look.DIM)
     private val line = text(16f, Look.FIND).apply {
         gravity = Gravity.CENTER
@@ -69,8 +83,13 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
 
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(4))
-            addView(name)
+            setPadding(dp(20), dp(12), dp(16), dp(4))
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(name, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(rename)
+            })
             addView(stage)
         }, wide())
 
@@ -143,7 +162,10 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
     }
 
     override fun changed() = Pet.home { h ->
+        named = h.name
         name.text = h.name.ifEmpty { "(no name yet)" }     // the watch's card says the same
+        name.setTextColor(if (h.name.isEmpty()) Look.DIM else Look.BRIGHT)
+        rename.text = if (h.name.isEmpty()) "Name it" else "Rename"
         stage.text = if (h.growth.isEmpty()) h.stage else "${h.stage}, ${h.growth}"
         stomach.max = (h.stomachFull * 10).toInt().coerceAtLeast(1)
         stomach.progress = (h.stomach * 10).toInt()
@@ -156,6 +178,27 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
         here.text = h.here
         here.setTextColor(if (h.hereNoticed) Look.WARN else Look.TEXT)
         journal.text = h.journal
+    }
+
+    /* Naming the pet. It keeps twelve letters; the shared code cuts anything longer, saves, and says to read again. */
+    private fun askName() {
+        val box = EditText(activity).apply {
+            setText(named)
+            setSelection(text.length)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            filters = arrayOf(InputFilter.LengthFilter(12))
+            hint = "Up to 12 letters"
+        }
+        val holder = FrameLayout(activity).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(box)
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Name your pet")
+            .setView(holder)
+            .setPositiveButton("Save") { _, _ -> Pet.rename(box.text.toString().trim()) }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     override fun line(text: String?, find: Boolean) {
