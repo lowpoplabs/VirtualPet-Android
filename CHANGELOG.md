@@ -6,7 +6,7 @@ says which version of the watch project's shared pet code it was built with.
 
 ## 0.1.0 - 2026-11-25
 
-Shared pet code: 0.4.8.
+Shared pet code: 0.4.11.
 
 ### Added
 - **The pet on a phone.** The same pet as on the watch, built from the same code: the same
@@ -23,17 +23,16 @@ Shared pet code: 0.4.8.
   are kept. No names, no addresses, no position. The app has no internet permission and is
   left out of Android's backups.
 - **Sound** follows the phone: none while it is on silent or vibrate.
-- **Desk mode.** Plugged in, with "Screen" set to "stays on", the phone's screen stays lit
-  while the pet is showing.
+- **The phone keeps its own screen.** The pet's picture never dims or goes dark by itself,
+  and the settings that only make sense on the watch (Brightness, Screen, Wrist raise,
+  Touch, the clock and the card) do not show.
 - **Dev log**, in the pet's Settings and off unless turned on: a meal log in the watch's
   format (time, kind of food, value, signal strength; no names, no addresses), which can be
   saved to Downloads or deleted from under the pet.
 
 ### Known limits
-- The Dev log row reads "names" when on, the watch's wording. The phone writes no names.
 - The picture is drawn at the watch's size and enlarged, so small text is a little soft.
-- On battery the picture goes dark after 15 seconds without a touch, as the watch does.
-- Settings shows three rows that do nothing on a phone: Brightness, Wrist raise and Touch.
+- An open page stays open until closed; on the watch it returns to the pet when left alone.
 - The phone does not tell carried from still, so the pet cannot tell a ride, and "Off the
   grid" does not ask that it was carried.
 - Networks on 5 and 6 GHz are eaten as well as 2.4 GHz, which the watch cannot hear, so a

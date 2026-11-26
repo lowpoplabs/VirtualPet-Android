@@ -139,15 +139,6 @@ class MainActivity : Activity() {
         column.addView(ScrollView(this).apply { addView(below) })
         setContentView(column)
 
-        // Plugged in and in desk mode, the pet stays on show, as it does on the watch.
-        Pet.onScreenWanted = { on ->
-            if (on) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            } else {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-        }
-
         // The back gesture closes the pet's open page first, and leaves the app only from the pet itself.
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
@@ -165,10 +156,6 @@ class MainActivity : Activity() {
     @Deprecated("Android 12 only; later versions use the callback registered in onCreate")
     override fun onBackPressed() = goBack()
 
-    override fun onDestroy() {
-        Pet.onScreenWanted = null
-        super.onDestroy()
-    }
 
     override fun onStart() {
         super.onStart()
@@ -209,7 +196,7 @@ class MainActivity : Activity() {
                 logWhy.text = "Dev log is " + (if (logging) "on" else "off") + ". The meal log is " +
                     (log.length() / 1024) + " KB: the time, kind of food, value and signal strength of " +
                     "each meal, for tuning. No names and no addresses are in it. " +
-                    (if (logging) "Turn it off under Dev log in the pet's Settings." else "")
+                    (if (logging) "Turn it off under Dev log in the pet's Settings (swipe up)." else "")
             }
         }
         Pet.describe { about ->

@@ -123,22 +123,6 @@ static void host_set_dev_log(bool on)
     sense_log_enable(on);
 }
 
-/* The phone lights its own screen, so "dark" is drawn: a black sheet over the picture. */
-static void host_brightness(int percent)
-{
-    static lv_obj_t *shade;
-    if (!shade) {
-        shade = lv_obj_create(lv_layer_top());
-        lv_obj_remove_style_all(shade);
-        lv_obj_set_size(shade, LV_PCT(100), LV_PCT(100));
-        lv_obj_set_style_bg_color(shade, lv_color_black(), 0);
-        lv_obj_remove_flag(shade, LV_OBJ_FLAG_CLICKABLE);
-    }
-    int full = 60;      /* the app's "bright" level counts as fully lit */
-    int dark = percent >= full ? 0 : (full - percent) * 255 / full;
-    lv_obj_set_style_bg_opa(shade, (lv_opa_t)dark, 0);
-}
-
 /* Files in the app's own private folder, which no other app can read. */
 static char s_dir[512];
 
@@ -197,12 +181,20 @@ static pet_hal_t s_hal = {
     .load = host_load,
     .save = host_save,
     .play = host_play,
-    .set_brightness = host_brightness,
+    /* The phone lights, dims and darkens its own screen: the app leaves all that alone. */
+    .screen_managed = true,
     .load_settings = host_load_settings,
     .save_settings = host_save_settings,
     .set_dev_log = host_set_dev_log,
+    .dev_log_on = "on",
+    .dev_log_about = "Dev log: \"on\" writes each meal to a log on this phone, for tuning: the "
+                     "time, the kind of food, its value and the signal strength. No names and "
+                     "no addresses. Save or delete it from under the pet.",
     .version = s_version,
-    /* Left out on purpose: the phone's clock is right, and there is no card. */
+    /*
+     * Left out on purpose: the phone's clock is right, there is no card, and
+     * the phone has its own brightness, so those settings rows do not show.
+     */
 };
 
 /* ---- Made-up food, until the phone listens -------------------------------- */
@@ -372,18 +364,6 @@ JNI(jboolean, back)(JNIEnv *env, jobject self)
     }
     pet_pages_open(PAGE_HOME);
     return true;
-}
-
-/*
- * Whether the phone should keep its screen lit: the watch's desk mode, where
- * a plugged-in pet stays on show, dimmed. In carry mode, on battery, or once
- * the pet's own screen has gone dark, the phone's usual timeout applies.
- */
-JNI(jboolean, wantsScreenOn)(JNIEnv *env, jobject self)
-{
-    LV_UNUSED(env);
-    LV_UNUSED(self);
-    return s_started && s_charging && !pet_app_carry() && !pet_app_screen_dark();
 }
 
 JNI(void, saveNow)(JNIEnv *env, jobject self)

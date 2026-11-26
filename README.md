@@ -71,7 +71,7 @@ apart: moving the submodule's pin moves LVGL with it.
 
 ## Tests
 
-The watch project's seven test programs (`VirtualPet/sim/*_test.c`) are
+The watch project's eight test programs (`VirtualPet/sim/*_test.c`) are
 built for Android too and run on a phone or emulator, to show the shared
 code behaves there as it does on the watch. Build first, then:
 
@@ -105,13 +105,12 @@ without uninstalling, which loses their pet.
 ## Dev log (the meal log)
 
 The pet's Settings has a "Dev log" row, as on the watch. It is off unless
-you turn it on, and while it is off nothing is logged at all. Turned on (the
-row then reads "names", the watch's word for it), the phone writes
-`foodlog.csv` in the app's private folder: one row a meal, with the time, the
+you turn it on, and while it is off nothing is logged at all. Turned on, the
+phone writes `foodlog.csv` in the app's private folder: one row a meal, with the time, the
 kind of food, its value and the signal strength, a battery row every ten
 minutes, and after each Wi-Fi scan a `scan` row counting the networks heard
-and eaten on each band. **Unlike the watch, no names are written, whatever
-the row says, and never any addresses.**
+and eaten on each band. **Unlike the watch's, it never holds names, and
+never any addresses.**
 
 The file has the watch's columns, so the watch project's tools read it:
 
@@ -140,11 +139,13 @@ phone's Downloads folder, the other deletes it. With Dev log on, holding the
   scan, and a Wi-Fi scan asked for every 31 seconds. The maker and service
   numbers in its filters were checked against the Bluetooth SIG's published
   lists.
-- `pet_sense.c` is the Android counterpart of the radio-neutral part of the
-  watch's `firmware/main/sensing.c`: the shared classifiers and seen list,
-  and the prints and place names for habitats. The four numbers it needs
-  (a day before something can be eaten again, and three signal strengths)
-  are read out of the watch's file by the build, not copied.
+- What is heard goes through the shared `pet_hearing` (the same file the
+  watch uses), which decides what food each thing is, keeps it from being
+  eaten twice in a day, and makes the prints and place names for habitats.
+  `pet_sense.c` here only passes things over and writes the meal log.
+- The phone lights and darkens its own screen (`screen_managed` in
+  `pet_host.c`), so the pet's picture never goes dark by itself and the
+  watch-only settings rows are hidden.
 - Each Wi-Fi scan is one "scan" to the pet's places. Networks on 5 and
   6 GHz are eaten too, which the watch cannot hear. Nothing reads the
   motion sensor yet, so the pet does not know carried from still.

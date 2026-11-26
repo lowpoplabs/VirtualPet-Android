@@ -79,14 +79,6 @@ object Pet {
         }
     }
 
-    /**
-     * Called on the main thread whenever the pet changes its mind about
-     * whether the phone's screen should stay lit (the watch's desk mode:
-     * plugged in, the pet stays on show).
-     */
-    @Volatile var onScreenWanted: ((Boolean) -> Unit)? = null
-    private var screenWanted = false
-
     /** Saves the pet now. It also saves itself after meals and every few minutes. */
     fun save() {
         handler.post {
@@ -193,11 +185,6 @@ object Pet {
                 readPower()
             }
             val wait = PetNative.tick()
-            val wanted = visible && PetNative.wantsScreenOn()
-            if (wanted != screenWanted) {
-                screenWanted = wanted
-                main.post { onScreenWanted?.invoke(wanted) }
-            }
             while (true) {
                 play(PetNative.takeSound() ?: break)
             }

@@ -1,20 +1,15 @@
 /*
- * Sensing: what the phone heard, turned into food and surroundings.
+ * Sensing: what the phone heard, handed to the shared pet code.
  *
- * This is the Android counterpart of the part of the watch's
- * firmware/main/sensing.c that has nothing to do with the ESP32's radios.
- * Kotlin does the listening (ListenService.kt) and hands over each network
- * and device; here the shared classifiers decide what food it is, the shared
- * seen list keeps it from being eaten twice in a day, and the surroundings
- * are reduced to scrambled prints and kinds of place for habitats and badges.
+ * Kotlin does the listening (ListenService.kt) and passes over each network
+ * and device. The shared pet_hearing (VirtualPet/app/src/pet_hearing.c, the
+ * same file the watch uses) decides what food each is, keeps it from being
+ * eaten twice in a day, and reduces the surroundings to scrambled prints and
+ * kinds of place. What is left here is the passing over, and the meal log.
  *
- * The numbers (how long before something can be eaten again, how strong a
- * signal must be) are not copied: the build reads them out of the watch's
- * sensing.c into watch_numbers.h, so the two cannot disagree.
- *
- * Addresses are used only to make a salted hash for the seen list and the
- * scrambled 16-bit prints. They are never logged, stored or passed on, and
- * neither are names: a name goes to the screen while it is eaten and is
+ * Addresses go no further than pet_hearing, which uses them only for a
+ * salted hash and the prints. They are never logged, stored or passed on,
+ * and neither are names: a name goes to the screen while it is eaten and is
  * then wiped by the shared app.
  *
  * Every function here is called from the pet's one thread.
@@ -28,23 +23,27 @@
 
 #include "pet_app.h"
 #include "pet_food.h"
+#include "pet_hearing.h"
 #include "pet_places.h"
 #include "pet_sense.h"
-#include "watch_numbers.h"
 
 #define JNI(ret, name) JNIEXPORT ret JNICALL Java_com_lowpoplabs_baandwidthfarms_pet_PetNative_##name
 
-static seen_list_t s_seen;      /* salted hashes, in memory only */
-static uint32_t s_place_salt;
+static pet_hearing_t s_hearing;     /* about 26 KB, mostly the seen list: salted hashes, in memory only */
 static bool s_ready;
-static pet_scan_t s_scan;       /* the Wi-Fi scan being taken in */
-static int s_wifi_heard;
 
-/* Bluetooth devices heard since the last Wi-Fi scan, counted once each by a salted hash. */
-#define BLE_TALLY_MAX 256
-static uint32_t s_ble_tally[BLE_TALLY_MAX];
-static int s_ble_heard;
-static uint32_t s_tally_salt;
+/* A steady clock for the seen list: seconds since the phone started, never 0. */
+static uint32_t steady_s(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    return (uint32_t)t.tv_sec + 1;
+}
+
+static uint32_t random_number(void)
+{
+    return arc4random();
+}
 
 /* ---- The meal log: only while the "Dev log" setting is on ------------------------
  *
@@ -52,10 +51,9 @@ static uint32_t s_tally_salt;
  * is the watch's foodlog.csv, column for column, so the watch project's
  * pet_replay and simulator can read it: one row a meal with the time, the
  * kind of food, its value and the signal strength. The name and detail
- * columns are always empty here: the phone writes no names and no addresses,
- * whatever the setting's wording on the watch says. A "scan" row after each
- * Wi-Fi scan counts the networks heard and eaten on each band, which the
- * watch has no need of (it hears one band).
+ * columns are always empty here: the phone writes no names and no addresses.
+ * A "scan" row after each Wi-Fi scan counts the networks heard and eaten on
+ * each band, which the watch has no need of (it hears one band).
  */
 #define LOG_NAME "foodlog.csv"
 #define BATTERY_ROW_EVERY_S 600
@@ -64,8 +62,6 @@ static char s_log_path[600];
 static FILE *s_log;
 static uint32_t s_battery_row_s;
 static int s_band_heard[3], s_band_new[3];   /* 2.4, 5 and 6 GHz, this scan */
-
-static uint32_t steady_s(void);
 
 static void log_time(void)
 {
@@ -108,14 +104,14 @@ static void log_close(void)
     }
 }
 
-static void log_food(food_type_t type, float value, int rssi)
+static void log_food(const food_event_t *ev)
 {
     if (!s_log) {
         return;
     }
     log_time();
-    fprintf(s_log, "%s,%s,%.1f,%d,,\n", food_is_ble(type) ? "ble" : "wifi", food_label(type),
-            (double)value, rssi);
+    fprintf(s_log, "%s,%s,%.1f,%d,,\n", food_is_ble(ev->type) ? "ble" : "wifi", food_label(ev->type),
+            (double)ev->value, ev->rssi);
     fflush(s_log);
 }
 
@@ -168,23 +164,16 @@ JNI(jboolean, mealLogOn)(JNIEnv *env, jobject self)
     return s_log != NULL;
 }
 
+/* ---- Hearing ------------------------------------------------------------------------ */
+
 void sense_init(uint32_t place_salt)
 {
-    seen_init(&s_seen, arc4random());
-    s_tally_salt = arc4random();
-    s_place_salt = place_salt;
+    hearing_init(&s_hearing, place_salt, random_number);
+    hearing_begin(&s_hearing);
     s_ready = true;
 }
 
-/* A steady clock for the seen list: seconds since the phone started, never 0. */
-static uint32_t steady_s(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_BOOTTIME, &t);
-    return (uint32_t)t.tv_sec + 1;
-}
-
-/* Names come off the air: keep printable ASCII, replace the rest. */
+/* Names come off the air: the shared rule keeps printable ASCII and replaces the rest. */
 static void copy_name(JNIEnv *env, jstring from, char *dst, size_t dst_size)
 {
     dst[0] = '\0';
@@ -195,11 +184,7 @@ static void copy_name(JNIEnv *env, jstring from, char *dst, size_t dst_size)
     if (!src) {
         return;
     }
-    size_t n = 0;
-    for (; src[n] && n < dst_size - 1; n++) {
-        dst[n] = (src[n] >= 0x20 && src[n] < 0x7F) ? src[n] : '?';
-    }
-    dst[n] = '\0';
+    hearing_clean_name(dst, dst_size, (const uint8_t *)src, strlen(src));
     (*env)->ReleaseStringUTFChars(env, from, src);
 }
 
@@ -215,43 +200,10 @@ JNI(void, wifiBegin)(JNIEnv *env, jobject self)
 {
     (void)env;
     (void)self;
-    memset(&s_scan, 0, sizeof(s_scan));
-    s_wifi_heard = 0;
+    /* Nothing: the cycle began when the last scan ended, so devices heard since then are in it. */
 }
 
-/* One network heard, for places. Called with every network, eaten or not. */
-static void note_surroundings(const uint8_t *bssid, int rssi, const char *name, food_type_t type)
-{
-    /* Phones and cars move about; only things bolted down mark a place. */
-    bool fixed = type == FOOD_WIFI_SECURED || type == FOOD_WIFI_WPA3 || type == FOOD_WIFI_OPEN ||
-                 type == FOOD_WIFI_PRINTER || type == FOOD_WIFI_HIDDEN;
-    if (fixed && rssi >= PLACE_PRINT_MIN_RSSI && s_scan.prints < SCAN_PRINTS_MAX) {
-        uint16_t print = place_print(s_place_salt, bssid, 6);
-        bool have = false;
-        for (int i = 0; i < s_scan.prints; i++) {
-            have = have || s_scan.print[i] == print;
-        }
-        if (!have) {
-            s_scan.print[s_scan.prints++] = print;
-        }
-    }
-    place_kind_t kind;
-    uint16_t chain;
-    if (rssi >= PLACE_NAME_MIN_RSSI && s_scan.matches < SCAN_MATCHES_MAX &&
-        place_match_name(name, &kind, &chain)) {
-        bool have = false;
-        for (int i = 0; i < s_scan.matches; i++) {
-            have = have || (s_scan.match[i].kind == kind && s_scan.match[i].chain == chain);
-        }
-        if (!have) {
-            s_scan.match[s_scan.matches].kind = (uint8_t)kind;
-            s_scan.match[s_scan.matches].faint = rssi < PLACE_NAME_NEAR_RSSI;
-            s_scan.match[s_scan.matches++].chain = chain;
-        }
-    }
-}
-
-/* sec is a wifi_sec_t: 0 open, 1 secured, 2 WPA3. */
+/* sec is a wifi_sec_t: 0 open, 1 secured, 2 WPA3. mhz is the channel's frequency. */
 JNI(void, wifiNetwork)(JNIEnv *env, jobject self, jbyteArray bssid, jstring ssid, jint sec, jint rssi,
                        jint mhz)
 {
@@ -264,20 +216,18 @@ JNI(void, wifiNetwork)(JNIEnv *env, jobject self, jbyteArray bssid, jstring ssid
     char name[33];
     copy_name(env, ssid, name, sizeof(name));
 
-    s_wifi_heard++;
-    wifi_sighting_t s = {.ssid = name, .sec = (wifi_sec_t)sec};
-    food_type_t type = food_classify_wifi(&s);
-    note_surroundings(addr, rssi, name, type);
+    const heard_network_t n = {.addr = addr, .rssi = rssi, .what = {.ssid = name, .sec = (wifi_sec_t)sec}};
+    food_event_t ev;
     int band = mhz < 3000 ? 0 : (mhz < 5925 ? 1 : 2);
     s_band_heard[band]++;
-    if (!seen_recently(&s_seen, addr, sizeof(addr), steady_s(), REGROW_S)) {
-        float value = food_value(type, arc4random());
-        pet_app_feed(type, value, name);
+    if (hearing_network(&s_hearing, &n, steady_s(), &ev) == HEARD_EATEN) {
+        pet_app_feed(ev.type, ev.value, ev.name);
         s_band_new[band]++;
-        log_food(type, value, rssi);
+        log_food(&ev);
     }
     memset(addr, 0, sizeof(addr));
     memset(name, 0, sizeof(name));
+    memset(&ev, 0, sizeof(ev));
 }
 
 JNI(void, wifiEnd)(JNIEnv *env, jobject self)
@@ -285,51 +235,34 @@ JNI(void, wifiEnd)(JNIEnv *env, jobject self)
     (void)env;
     (void)self;
     if (listening()) {
-        s_scan.wifi_heard = (uint16_t)s_wifi_heard;
-        s_scan.ble_heard = (uint16_t)s_ble_heard;
-        s_scan.motion = 0;      /* no motion sensor is read yet */
-        pet_app_scan(&s_scan);
+        const pet_scan_t *heard;
+        const hearing_cycle_t *c = hearing_end(&s_hearing, &heard);
+        pet_scan_t scan = *heard;
+        scan.motion = 0;        /* no motion sensor is read yet */
+        pet_app_scan(&scan);
         if (s_log) {
             log_time();
             fprintf(s_log, "scan,wifi,%d,,,n24=%d n5=%d n6=%d new24=%d new5=%d new6=%d ble=%d prints=%d names=%d\n",
-                    s_wifi_heard, s_band_heard[0], s_band_heard[1], s_band_heard[2], s_band_new[0],
-                    s_band_new[1], s_band_new[2], s_ble_heard, s_scan.prints, s_scan.matches);
+                    c->wifi_seen, s_band_heard[0], s_band_heard[1], s_band_heard[2], s_band_new[0],
+                    s_band_new[1], s_band_new[2], c->ble_seen, c->prints, c->matches);
             fflush(s_log);
             log_battery();
         }
+        /* Devices arrive all the time, not in scans: the next cycle starts at once. */
+        hearing_begin(&s_hearing);
     }
     memset(s_band_heard, 0, sizeof(s_band_heard));
     memset(s_band_new, 0, sizeof(s_band_new));
-    memset(&s_scan, 0, sizeof(s_scan));
-    memset(s_ble_tally, 0, sizeof(s_ble_tally));
-    s_ble_heard = 0;
 }
 
 /* ---- Bluetooth: one device at a time, as the phone reports it ------------------- */
-
-static void tally_ble(const uint8_t *addr)
-{
-    uint32_t h = s_tally_salt;
-    for (int i = 0; i < 6; i++) {
-        h = (h ^ addr[i]) * 16777619u;
-    }
-    h |= 1;
-    for (int i = 0; i < s_ble_heard && i < BLE_TALLY_MAX; i++) {
-        if (s_ble_tally[i] == h) {
-            return;
-        }
-    }
-    if (s_ble_heard < BLE_TALLY_MAX) {
-        s_ble_tally[s_ble_heard] = h;
-    }
-    s_ble_heard++;
-}
 
 /*
  * company, appearance and svc_uuid are -1 when the device did not send one.
  * payload is the first few bytes of the maker's data, after the company
  * number; uuids are its 16-bit services; svc_byte is the first byte of one
  * service's data, which says what kind of beacon it is and not which one.
+ * The same device may be passed many times; it is a meal once a day.
  */
 JNI(void, bleDevice)(JNIEnv *env, jobject self, jbyteArray address, jstring name_in, jint company,
                      jbyteArray payload_in, jint appearance, jintArray uuids_in, jint svc_uuid,
@@ -341,13 +274,6 @@ JNI(void, bleDevice)(JNIEnv *env, jobject self, jbyteArray address, jstring name
     }
     uint8_t addr[6];
     (*env)->GetByteArrayRegion(env, address, 0, 6, (jbyte *)addr);
-    tally_ble(addr);
-    bool eaten = seen_recently(&s_seen, addr, sizeof(addr), steady_s(), REGROW_S);
-    memset(addr, 0, sizeof(addr));
-    if (eaten) {
-        return;
-    }
-
     char name[33];
     copy_name(env, name_in, name, sizeof(name));
     uint8_t payload[4];
@@ -371,24 +297,31 @@ JNI(void, bleDevice)(JNIEnv *env, jobject self, jbyteArray address, jstring name
         uuids[i] = (uint16_t)wide[i];
     }
 
-    const ble_sighting_t s = {
-        .name = name,
-        .has_company = company >= 0,
-        .company_id = (uint16_t)(company >= 0 ? company : 0),
-        .mfg_payload = payload,
-        .mfg_payload_len = (size_t)(company >= 0 ? payload_len : 0),
-        .has_appearance = appearance >= 0,
-        .appearance = (uint16_t)(appearance >= 0 ? appearance : 0),
-        .uuids16 = uuids,
-        .num_uuids16 = (size_t)num_uuids,
-        .has_svc_byte = svc_uuid >= 0,
-        .svc_uuid = (uint16_t)(svc_uuid >= 0 ? svc_uuid : 0),
-        .svc_byte = (uint8_t)svc_byte,
+    const heard_device_t d = {
+        .addr = addr,
+        .rssi = rssi,
+        .what = {
+            .name = name,
+            .has_company = company >= 0,
+            .company_id = (uint16_t)(company >= 0 ? company : 0),
+            .mfg_payload = payload,
+            .mfg_payload_len = (size_t)(company >= 0 ? payload_len : 0),
+            .has_appearance = appearance >= 0,
+            .appearance = (uint16_t)(appearance >= 0 ? appearance : 0),
+            .uuids16 = uuids,
+            .num_uuids16 = (size_t)num_uuids,
+            .has_svc_byte = svc_uuid >= 0,
+            .svc_uuid = (uint16_t)(svc_uuid >= 0 ? svc_uuid : 0),
+            .svc_byte = (uint8_t)svc_byte,
+        },
     };
-    food_type_t type = food_classify_ble(&s);
-    float value = food_value(type, arc4random());
-    pet_app_feed(type, value, name);
-    log_food(type, value, rssi);
-    log_battery();
+    food_event_t ev;
+    if (hearing_device(&s_hearing, &d, steady_s(), &ev)) {
+        pet_app_feed(ev.type, ev.value, ev.name);
+        log_food(&ev);
+        log_battery();
+    }
+    memset(addr, 0, sizeof(addr));
     memset(name, 0, sizeof(name));
+    memset(&ev, 0, sizeof(ev));
 }
