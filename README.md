@@ -8,14 +8,25 @@ repository. This project runs the same pet on an Android phone by building the
 watch's shared C code, not by rewriting it. It only listens: it never connects
 to, pairs with or probes anything it hears. By **LowPopLabs**.
 
-**Status:** early. The pet itself is drawn by the shared code with LVGL, at
-the phone's own size. The screens around it are the phone's own, five tabs
-along the bottom, with every word and number read from the shared code: Pet
-(holding the pet opens its card), Diet (the week's chart, growth and recent
-finds), Journal, Finds (the food-dex, badges, places and the farm) and More
-(the pet's settings and the phone's). The pet is saved between runs. Once allowed, it listens for
-Bluetooth and Wi-Fi in the background and eats what it hears, and starts
-listening again by itself after the phone restarts or the app is updated.
+**Status:** early. There is no release to install yet; it builds from
+source. The pet itself is drawn by the shared code with LVGL, at the phone's
+own size. The screens around it are the phone's own, five tabs along the
+bottom, with every word and number read from the shared code:
+
+- **Pet:** the pet, what it just ate, its stomach and mood. Holding the pet
+  opens its card.
+- **Diet:** the week's chart, growth, and recent finds.
+- **Journal:** today and the week before it.
+- **Finds:** the food-dex, badges, places and the farm.
+- **More:** the pet's settings and the phone's.
+
+The pet is saved between runs. Once allowed, it listens for Bluetooth and
+Wi-Fi in the background and eats what it hears, and starts listening again
+by itself after the phone restarts or the app is updated.
+
+Not yet watched: a whole night with the phone asleep, and the pet telling
+that it is being carried or driven about. See also "Known limits" in the
+[changelog](CHANGELOG.md).
 
 Known limit: when the listener starts with no screen open (after a restart,
 an update, or Android closing the app), Android refuses it Wi-Fi, because
@@ -106,12 +117,12 @@ without uninstalling, which loses their pet.
 
 ## Dev log (the meal log)
 
-The pet's settings, on the More tab, have a "Dev log" row, as on the watch. It is off unless
-you turn it on, and while it is off nothing is logged at all. Turned on, the
-phone writes `foodlog.csv` in the app's private folder: one row a meal, with the time, the
-kind of food, its value and the signal strength, a battery row every ten
-minutes, and after each Wi-Fi scan a `scan` row counting the networks heard
-and eaten on each band. **Unlike the watch's, it never holds names, and
+The pet's settings, on the More tab, have a "Dev log" row, as on the watch.
+It is off unless you turn it on, and while it is off nothing is logged at
+all. Turned on, the phone writes `foodlog.csv` in the app's private folder:
+one row a meal, with the time, the kind of food, its value and the signal
+strength, a battery row every ten minutes, and after each Wi-Fi scan a
+`scan` row counting the networks heard and eaten on each band. **Unlike the watch's, it never holds names, and
 never any addresses.**
 
 The file has the watch's columns, so the watch project's tools read it:
@@ -151,8 +162,8 @@ copies it to the phone's Downloads folder, the other deletes it.
   shared code runs there, because LVGL must not be called from two threads.
 - The app being out of sight is the watch's dark screen: nothing is drawn,
   meals are counted up, and "N eaten while away" greets you on return.
-- The pet's save and the settings are two small files in the app's private
-  folder. Android's backup is switched off for the app.
+- The pet's save, the settings and the number that scrambles the habitat
+  prints are three small files in the app's private folder. Android's backup is switched off for the app.
 - Sounds are not played while the phone is on silent or vibrate.
 - Listening is a foreground service (`ListenService.kt`), set up as Pet
   Listener's tests found works with the screen off: a filtered Bluetooth
@@ -278,7 +289,7 @@ puts the folder back to the old pin and nothing is lost.
 
 ## Credits
 
-[LVGL](https://lvgl.io) (MIT) draws the screens. The pet itself is the
+[LVGL](https://lvgl.io) (MIT) draws the pet. The pet itself is the
 [VirtualPet](https://github.com/lowpoplabs/VirtualPet) project's shared code.
 
 ## Support
