@@ -35,7 +35,7 @@ object Senses {
             caps.contains("PSK") || caps.contains("EAP") || caps.contains("WEP") -> 1
             else -> 0
         }
-        return Pet.Network(address, n.SSID ?: "", security, n.level)
+        return Pet.Network(address, n.SSID ?: "", security, n.level, n.frequency)
     }
 
     /* The sixteen bits of a short (registered) service number, or -1 for a long one. */
@@ -75,7 +75,7 @@ object Senses {
 
         return Pet.Device(
             address, record?.deviceName ?: "", company, payload, appearance(record?.bytes),
-            services.take(8).toIntArray(), dataService, dataByte
+            services.take(8).toIntArray(), dataService, dataByte, r.rssi
         )
     }
 

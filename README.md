@@ -102,6 +102,27 @@ update signed with the same key as the app it replaces, so the key must be
 kept safe for as long as the app lives: lose it, and nobody can update
 without uninstalling, which loses their pet.
 
+## Dev log (the meal log)
+
+The pet's Settings has a "Dev log" row, as on the watch. It is off unless
+you turn it on, and while it is off nothing is logged at all. Turned on (the
+row then reads "names", the watch's word for it), the phone writes
+`foodlog.csv` in the app's private folder: one row a meal, with the time, the
+kind of food, its value and the signal strength, a battery row every ten
+minutes, and after each Wi-Fi scan a `scan` row counting the networks heard
+and eaten on each band. **Unlike the watch, no names are written, whatever
+the row says, and never any addresses.**
+
+The file has the watch's columns, so the watch project's tools read it:
+
+```powershell
+..\VirtualPet\sim\build\pet_replay.exe foodlog-phone-20261202-0900.csv --as-logged
+```
+
+Two buttons appear under the pet while there is a log: one copies it to the
+phone's Downloads folder, the other deletes it. With Dev log on, holding the
+"Settings" title also previews every form, as on the watch.
+
 ## How it fits together
 
 - The shared app is laid out for the watch's 410x502 screen, so that is the

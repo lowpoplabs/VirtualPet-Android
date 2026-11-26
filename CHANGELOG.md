@@ -25,8 +25,12 @@ Shared pet code: 0.4.8.
 - **Sound** follows the phone: none while it is on silent or vibrate.
 - **Desk mode.** Plugged in, with "Screen" set to "stays on", the phone's screen stays lit
   while the pet is showing.
+- **Dev log**, in the pet's Settings and off unless turned on: a meal log in the watch's
+  format (time, kind of food, value, signal strength; no names, no addresses), which can be
+  saved to Downloads or deleted from under the pet.
 
 ### Known limits
+- The Dev log row reads "names" when on, the watch's wording. The phone writes no names.
 - The picture is drawn at the watch's size and enlarged, so small text is a little soft.
 - On battery the picture goes dark after 15 seconds without a touch, as the watch does.
 - Settings shows three rows that do nothing on a phone: Brightness, Wrist raise and Touch.

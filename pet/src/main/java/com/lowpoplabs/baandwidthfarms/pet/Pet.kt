@@ -105,13 +105,34 @@ object Pet {
     }
 
     /** One network of a Wi-Fi scan. security: 0 open, 1 secured, 2 WPA3. */
-    class Network(val address: ByteArray, val name: String, val security: Int, val rssi: Int)
+    class Network(val address: ByteArray, val name: String, val security: Int, val rssi: Int, val mhz: Int)
 
     /** One Bluetooth device, as it describes itself. -1 for a number it did not send. */
     class Device(
         val address: ByteArray, val name: String, val company: Int, val payload: ByteArray?,
-        val appearance: Int, val services: IntArray, val dataService: Int, val dataByte: Int
+        val appearance: Int, val services: IntArray, val dataService: Int, val dataByte: Int, val rssi: Int
     )
+
+    /** The meal log's name, in the app's private folder. It exists only once "Dev log" has been on. */
+    const val MEAL_LOG = "foodlog.csv"
+
+    /** Whether the pet's "Dev log" setting is on, handed back on the main thread. */
+    fun mealLogOn(then: (Boolean) -> Unit) {
+        handler.post {
+            val on = started && PetNative.mealLogOn()
+            main.post { then(on) }
+        }
+    }
+
+    /** Deletes the meal log; then runs on the main thread. If "Dev log" is still on, a fresh log begins. */
+    fun deleteMealLog(then: () -> Unit) {
+        handler.post {
+            if (started) {
+                PetNative.mealLogDelete()
+            }
+            main.post { then() }
+        }
+    }
 
     /**
      * What one Wi-Fi scan heard. The pet eats what is new to it and takes note of where it is.
@@ -125,7 +146,7 @@ object Pet {
             PetNative.wifiBegin()
             // Strongest first, so the networks that mark the place are the nearest ones.
             for (n in networks.sortedByDescending { it.rssi }) {
-                PetNative.wifiNetwork(n.address, n.name, n.security, n.rssi)
+                PetNative.wifiNetwork(n.address, n.name, n.security, n.rssi, n.mhz)
             }
             PetNative.wifiEnd()
             nudge()
@@ -138,7 +159,7 @@ object Pet {
             if (!started) {
                 return@post
             }
-            PetNative.bleDevice(d.address, d.name, d.company, d.payload, d.appearance, d.services, d.dataService, d.dataByte)
+            PetNative.bleDevice(d.address, d.name, d.company, d.payload, d.appearance, d.services, d.dataService, d.dataByte, d.rssi)
             nudge()
         }
     }

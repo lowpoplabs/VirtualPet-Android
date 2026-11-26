@@ -21,6 +21,7 @@
  */
 #include <jni.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -44,6 +45,128 @@ static int s_wifi_heard;
 static uint32_t s_ble_tally[BLE_TALLY_MAX];
 static int s_ble_heard;
 static uint32_t s_tally_salt;
+
+/* ---- The meal log: only while the "Dev log" setting is on ------------------------
+ *
+ * For tuning, and off unless the owner turns it on in the pet's Settings. It
+ * is the watch's foodlog.csv, column for column, so the watch project's
+ * pet_replay and simulator can read it: one row a meal with the time, the
+ * kind of food, its value and the signal strength. The name and detail
+ * columns are always empty here: the phone writes no names and no addresses,
+ * whatever the setting's wording on the watch says. A "scan" row after each
+ * Wi-Fi scan counts the networks heard and eaten on each band, which the
+ * watch has no need of (it hears one band).
+ */
+#define LOG_NAME "foodlog.csv"
+#define BATTERY_ROW_EVERY_S 600
+
+static char s_log_path[600];
+static FILE *s_log;
+static uint32_t s_battery_row_s;
+static int s_band_heard[3], s_band_new[3];   /* 2.4, 5 and 6 GHz, this scan */
+
+static uint32_t steady_s(void);
+
+static void log_time(void)
+{
+    char stamp[24] = "";
+    time_t now = time(NULL);
+    struct tm t;
+    localtime_r(&now, &t);
+    strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &t);
+    fprintf(s_log, "%s,%lu,", stamp, (unsigned long)steady_s());
+}
+
+static void log_open(void)
+{
+    if (s_log || !s_log_path[0]) {
+        return;
+    }
+    FILE *probe = fopen(s_log_path, "r");
+    bool is_new = !probe || fgetc(probe) == EOF;
+    if (probe) {
+        fclose(probe);
+    }
+    s_log = fopen(s_log_path, "a");
+    if (!s_log) {
+        return;
+    }
+    if (is_new) {
+        fputs("time,uptime_s,kind,food,value,rssi,name,detail\n", s_log);
+    }
+    log_time();
+    fputs("start,phone,,,,\n", s_log);
+    fflush(s_log);
+    s_battery_row_s = 0;
+}
+
+static void log_close(void)
+{
+    if (s_log) {
+        fclose(s_log);
+        s_log = NULL;
+    }
+}
+
+static void log_food(food_type_t type, float value, int rssi)
+{
+    if (!s_log) {
+        return;
+    }
+    log_time();
+    fprintf(s_log, "%s,%s,%.1f,%d,,\n", food_is_ble(type) ? "ble" : "wifi", food_label(type),
+            (double)value, rssi);
+    fflush(s_log);
+}
+
+/* Now and then, the battery, as the watch logs it. */
+static void log_battery(void)
+{
+    uint32_t now = steady_s();
+    if (!s_log || (s_battery_row_s && now - s_battery_row_s < BATTERY_ROW_EVERY_S)) {
+        return;
+    }
+    s_battery_row_s = now;
+    log_time();
+    fprintf(s_log, "battery,%s,%d,,,\n", sense_power_usb() ? "usb" : "battery", sense_power_percent());
+    fflush(s_log);
+}
+
+void sense_log_dir(const char *dir)
+{
+    snprintf(s_log_path, sizeof(s_log_path), "%s/%s", dir, LOG_NAME);
+}
+
+void sense_log_enable(bool on)
+{
+    if (on) {
+        log_open();
+    } else {
+        log_close();
+    }
+}
+
+/* Deletes the log. If the setting is on, a fresh one is begun. */
+JNI(void, mealLogDelete)(JNIEnv *env, jobject self)
+{
+    (void)env;
+    (void)self;
+    bool was_on = s_log != NULL;
+    log_close();
+    if (s_log_path[0]) {
+        remove(s_log_path);
+    }
+    if (was_on) {
+        log_open();
+    }
+}
+
+JNI(jboolean, mealLogOn)(JNIEnv *env, jobject self)
+{
+    (void)env;
+    (void)self;
+    return s_log != NULL;
+}
 
 void sense_init(uint32_t place_salt)
 {
@@ -129,7 +252,8 @@ static void note_surroundings(const uint8_t *bssid, int rssi, const char *name, 
 }
 
 /* sec is a wifi_sec_t: 0 open, 1 secured, 2 WPA3. */
-JNI(void, wifiNetwork)(JNIEnv *env, jobject self, jbyteArray bssid, jstring ssid, jint sec, jint rssi)
+JNI(void, wifiNetwork)(JNIEnv *env, jobject self, jbyteArray bssid, jstring ssid, jint sec, jint rssi,
+                       jint mhz)
 {
     (void)self;
     if (!listening() || !bssid || (*env)->GetArrayLength(env, bssid) != 6) {
@@ -144,8 +268,13 @@ JNI(void, wifiNetwork)(JNIEnv *env, jobject self, jbyteArray bssid, jstring ssid
     wifi_sighting_t s = {.ssid = name, .sec = (wifi_sec_t)sec};
     food_type_t type = food_classify_wifi(&s);
     note_surroundings(addr, rssi, name, type);
+    int band = mhz < 3000 ? 0 : (mhz < 5925 ? 1 : 2);
+    s_band_heard[band]++;
     if (!seen_recently(&s_seen, addr, sizeof(addr), steady_s(), REGROW_S)) {
-        pet_app_feed(type, food_value(type, arc4random()), name);
+        float value = food_value(type, arc4random());
+        pet_app_feed(type, value, name);
+        s_band_new[band]++;
+        log_food(type, value, rssi);
     }
     memset(addr, 0, sizeof(addr));
     memset(name, 0, sizeof(name));
@@ -160,7 +289,17 @@ JNI(void, wifiEnd)(JNIEnv *env, jobject self)
         s_scan.ble_heard = (uint16_t)s_ble_heard;
         s_scan.motion = 0;      /* no motion sensor is read yet */
         pet_app_scan(&s_scan);
+        if (s_log) {
+            log_time();
+            fprintf(s_log, "scan,wifi,%d,,,n24=%d n5=%d n6=%d new24=%d new5=%d new6=%d ble=%d prints=%d names=%d\n",
+                    s_wifi_heard, s_band_heard[0], s_band_heard[1], s_band_heard[2], s_band_new[0],
+                    s_band_new[1], s_band_new[2], s_ble_heard, s_scan.prints, s_scan.matches);
+            fflush(s_log);
+            log_battery();
+        }
     }
+    memset(s_band_heard, 0, sizeof(s_band_heard));
+    memset(s_band_new, 0, sizeof(s_band_new));
     memset(&s_scan, 0, sizeof(s_scan));
     memset(s_ble_tally, 0, sizeof(s_ble_tally));
     s_ble_heard = 0;
@@ -194,7 +333,7 @@ static void tally_ble(const uint8_t *addr)
  */
 JNI(void, bleDevice)(JNIEnv *env, jobject self, jbyteArray address, jstring name_in, jint company,
                      jbyteArray payload_in, jint appearance, jintArray uuids_in, jint svc_uuid,
-                     jint svc_byte)
+                     jint svc_byte, jint rssi)
 {
     (void)self;
     if (!listening() || !address || (*env)->GetArrayLength(env, address) != 6) {
@@ -247,6 +386,9 @@ JNI(void, bleDevice)(JNIEnv *env, jobject self, jbyteArray address, jstring name
         .svc_byte = (uint8_t)svc_byte,
     };
     food_type_t type = food_classify_ble(&s);
-    pet_app_feed(type, food_value(type, arc4random()), name);
+    float value = food_value(type, arc4random());
+    pet_app_feed(type, value, name);
+    log_food(type, value, rssi);
+    log_battery();
     memset(name, 0, sizeof(name));
 }

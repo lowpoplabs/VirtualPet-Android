@@ -110,6 +110,18 @@ static volatile bool s_charging = true;
 
 static int host_battery(void) { return s_battery; }
 static bool host_usb(void) { return s_charging; }
+int sense_power_percent(void) { return s_battery; }
+bool sense_power_usb(void) { return s_charging; }
+
+/*
+ * The pet's "Dev log" setting. On the watch it adds names to a log that is
+ * always written. Here there is no log at all unless it is on, and names are
+ * never written: see the meal log in pet_sense.c.
+ */
+static void host_set_dev_log(bool on)
+{
+    sense_log_enable(on);
+}
 
 /* The phone lights its own screen, so "dark" is drawn: a black sheet over the picture. */
 static void host_brightness(int percent)
@@ -188,8 +200,9 @@ static pet_hal_t s_hal = {
     .set_brightness = host_brightness,
     .load_settings = host_load_settings,
     .save_settings = host_save_settings,
+    .set_dev_log = host_set_dev_log,
     .version = s_version,
-    /* Left out on purpose: the phone's clock is right, there is no card, and names are never logged. */
+    /* Left out on purpose: the phone's clock is right, and there is no card. */
 };
 
 /* ---- Made-up food, until the phone listens -------------------------------- */
@@ -286,6 +299,7 @@ JNI(void, start)(JNIEnv *env, jobject self, jstring dir, jstring version, jboole
     lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(finger, touch_cb);
 
+    sense_log_dir(s_dir);
     pet_app_start(&s_hal);
 
     /* The number that scrambles habitat prints: random, made once, kept beside the save. */

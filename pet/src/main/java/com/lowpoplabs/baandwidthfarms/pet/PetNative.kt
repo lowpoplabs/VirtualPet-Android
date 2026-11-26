@@ -25,11 +25,13 @@ internal object PetNative {
     external fun touch(x: Int, y: Int, down: Boolean)
     external fun setSurface(surface: Surface?)
     external fun wifiBegin()
-    external fun wifiNetwork(bssid: ByteArray, ssid: String, sec: Int, rssi: Int)
+    external fun wifiNetwork(bssid: ByteArray, ssid: String, sec: Int, rssi: Int, mhz: Int)
+    external fun mealLogDelete()
+    external fun mealLogOn(): Boolean
     external fun wifiEnd()
     external fun bleDevice(
         address: ByteArray, name: String, company: Int, payload: ByteArray?, appearance: Int,
-        uuids: IntArray, svcUuid: Int, svcByte: Int
+        uuids: IntArray, svcUuid: Int, svcByte: Int, rssi: Int
     )
     external fun screenWidth(): Int
     external fun screenHeight(): Int

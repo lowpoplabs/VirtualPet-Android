@@ -2,6 +2,14 @@ package com.lowpoplabs.baandwidthfarms
 
 import android.Manifest
 import android.app.Activity
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -32,6 +40,9 @@ class MainActivity : Activity() {
     private lateinit var listen: Button
     private lateinit var always: Button
     private lateinit var alwaysWhy: TextView
+    private lateinit var logSave: Button
+    private lateinit var logDelete: Button
+    private lateinit var logWhy: TextView
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -83,6 +94,25 @@ class MainActivity : Activity() {
                 "Without that it hears Bluetooth alone until you open the app. No position is read either way."
         }
         below.addView(alwaysWhy)
+
+        // The meal log, for tuning. These show only while there is one: see "Dev log" in the pet's Settings.
+        logSave = Button(this).apply {
+            textSize = 16f
+            text = "Save the meal log to Downloads"
+            setOnClickListener { saveMealLog() }
+        }
+        below.addView(logSave)
+        logDelete = Button(this).apply {
+            textSize = 16f
+            text = "Delete the meal log"
+            setOnClickListener { Pet.deleteMealLog { show() } }
+        }
+        below.addView(logDelete)
+        logWhy = TextView(this).apply {
+            textSize = 14f
+            setTextColor(0xFFB8C0CC.toInt())
+        }
+        below.addView(logWhy)
         status = TextView(this).apply {
             textSize = 14f
             setTextColor(0xFFB8C0CC.toInt())
@@ -169,6 +199,19 @@ class MainActivity : Activity() {
         val offer = ListenService.canHearWifi(this) && !ListenService.canHearWifiAlways(this)
         always.visibility = if (offer) android.view.View.VISIBLE else android.view.View.GONE
         alwaysWhy.visibility = always.visibility
+        val log = File(filesDir, Pet.MEAL_LOG)
+        val logThere = if (log.exists()) android.view.View.VISIBLE else android.view.View.GONE
+        logSave.visibility = logThere
+        logDelete.visibility = logThere
+        logWhy.visibility = logThere
+        if (log.exists()) {
+            Pet.mealLogOn { logging ->
+                logWhy.text = "Dev log is " + (if (logging) "on" else "off") + ". The meal log is " +
+                    (log.length() / 1024) + " KB: the time, kind of food, value and signal strength of " +
+                    "each meal, for tuning. No names and no addresses are in it. " +
+                    (if (logging) "Turn it off under Dev log in the pet's Settings." else "")
+            }
+        }
         Pet.describe { about ->
             status.text = buildString {
                 if (on) {
@@ -199,6 +242,30 @@ class MainActivity : Activity() {
                 append('\n').append(about)
                 append("\n\nShared pet code ").append(Pet.sharedVersion)
             }
+        }
+    }
+
+    /* Copies the meal log into the phone's Downloads folder, where a file manager or a USB cable can reach it. */
+    private fun saveMealLog() {
+        val log = File(filesDir, Pet.MEAL_LOG)
+        if (!log.exists()) {
+            return
+        }
+        val name = "foodlog-phone-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".csv"
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, "text/csv")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        }
+        try {
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("no place to save")
+            contentResolver.openOutputStream(uri).use { out ->
+                log.inputStream().use { it.copyTo(out!!) }
+            }
+            Toast.makeText(this, "Saved to Downloads as $name", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Could not save: " + e.message, Toast.LENGTH_LONG).show()
         }
     }
 
