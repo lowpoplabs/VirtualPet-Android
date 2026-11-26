@@ -61,7 +61,8 @@ file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/generated/watch_numbers.h CONTENT "${WA
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SHARED}/firmware/main/sensing.c)
 
 add_library(pet SHARED pet_host.c pet_sense.c)
-target_include_directories(pet PRIVATE ${CMAKE_BINARY_DIR}/generated)
+# app/src as well as app/include: the host asks which page is open (pet_pages.h), for the back gesture.
+target_include_directories(pet PRIVATE ${CMAKE_BINARY_DIR}/generated ${SHARED}/app/src)
 target_compile_definitions(pet PRIVATE SHARED_VERSION="${SHARED_VERSION}")
 target_link_libraries(pet PRIVATE pet_app lvgl android log m)
 

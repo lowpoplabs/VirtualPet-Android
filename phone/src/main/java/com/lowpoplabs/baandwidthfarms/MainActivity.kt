@@ -12,6 +12,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.WindowInsets
+import android.view.WindowManager
+import android.window.OnBackInvokedDispatcher
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -40,7 +42,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Pet.start(this, packageManager.getPackageInfo(packageName, 0).versionName ?: "", false)
+        val version = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+        Pet.start(this, version, false)
 
         val pad = (16 * resources.displayMetrics.density).toInt()
         val column = LinearLayout(this).apply {
@@ -86,8 +89,55 @@ class MainActivity : Activity() {
             setPadding(0, pad, 0, 0)
         }
         below.addView(status)
+        below.addView(TextView(this).apply {
+            textSize = 13f
+            setTextColor(0xFF7A8290.toInt())
+            setPadding(0, pad, 0, 0)
+            text = "About and privacy\n\n" +
+                "Your pet eats the Wi-Fi networks and Bluetooth devices this phone hears nearby. " +
+                "It only listens: it never connects to, pairs with or answers anything.\n\n" +
+                "It keeps what kind of food each thing was, its badges, and scrambled marks of the " +
+                "places it has settled in, which cannot be turned back into anything. It keeps no " +
+                "names and no addresses, and reads no position. Android asks for the Location " +
+                "permission before it lets any app hear Wi-Fi.\n\n" +
+                "The app has no permission to use the internet, so nothing can leave this phone, " +
+                "and it is left out of Android's backups.\n\n" +
+                "Tap the pet to pat it and hold it for its card. Swipe left for its diet, right " +
+                "for its journal, up for the menu, down for recent finds.\n\n" +
+                "Baandwidth Farms " + version + " by LowPopLabs. MIT licence. Drawn with LVGL."
+        })
         column.addView(ScrollView(this).apply { addView(below) })
         setContentView(column)
+
+        // Plugged in and in desk mode, the pet stays on show, as it does on the watch.
+        Pet.onScreenWanted = { on ->
+            if (on) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+
+        // The back gesture closes the pet's open page first, and leaves the app only from the pet itself.
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
+        }
+    }
+
+    private fun goBack() {
+        Pet.back { closed ->
+            if (!closed) {
+                moveTaskToBack(true)
+            }
+        }
+    }
+
+    @Deprecated("Android 12 only; later versions use the callback registered in onCreate")
+    override fun onBackPressed() = goBack()
+
+    override fun onDestroy() {
+        Pet.onScreenWanted = null
+        super.onDestroy()
     }
 
     override fun onStart() {
@@ -141,11 +191,7 @@ class MainActivity : Activity() {
                         append("No Wi-Fi scan has come back yet.\n")
                     }
                 } else {
-                    append("Not listening, so the pet has nothing to eat.\n\n")
-                    append("It only listens: it never connects to anything, and it keeps only what kind ")
-                    append("of food each thing was. No names, no addresses, no location. Android asks ")
-                    append("for the Location permission before it will let any app hear Wi-Fi; no ")
-                    append("position is read.\n")
+                    append("Not listening, so the pet has nothing to eat.\n")
                 }
                 if (ListenService.problem.isNotEmpty()) {
                     append(ListenService.problem).append('\n')

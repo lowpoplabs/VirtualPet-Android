@@ -5,6 +5,8 @@ build/
 */build/
 .cxx/
 local.properties
+keystore.properties
+releases/
 *.apk
 *.aab
 *.csv

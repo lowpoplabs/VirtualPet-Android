@@ -82,6 +82,26 @@ code behaves there as it does on the watch. Build first, then:
 It works with the phone locked. With more than one device attached, name
 one: `.\test.ps1 -Device emulator-5554`.
 
+## Packaging a release
+
+The version is `version.txt`; the app and the release file both read it.
+Add a CHANGELOG entry headed `## <version> - <date>`, commit, then:
+
+```powershell
+.\package.ps1
+```
+
+It writes `releases\BaandwidthFarms-Android-<version>.apk` and prints its
+SHA-256. It refuses to run without a changelog entry for the version, with
+uncommitted changes, or without `keystore.properties`.
+
+A release is signed with a key that is never kept in the project.
+`keystore.properties` (not tracked) says where the key is; what goes in it
+is described at the top of `phone/build.gradle.kts`. Android only accepts an
+update signed with the same key as the app it replaces, so the key must be
+kept safe for as long as the app lives: lose it, and nobody can update
+without uninstalling, which loses their pet.
+
 ## How it fits together
 
 - The shared app is laid out for the watch's 410x502 screen, so that is the
@@ -201,3 +221,24 @@ puts the folder back to the old pin and nothing is lost.
 - `git status` here showing `modified: VirtualPet (new commits)` means the
   folder is at a different commit from the pin. Either commit it (to move
   the pin) or run `git submodule update` (to go back).
+
+## Compatibility
+
+- **Phones:** Android 12 or later. Built for and tested on a Galaxy S22+ with
+  Android 16. Other makers' phones may be stricter about what runs in the
+  background; none have been tried.
+- **To build:** Android Studio on Windows (the scripts are PowerShell).
+
+## Credits
+
+[LVGL](https://lvgl.io) (MIT) draws the screens. The pet itself is the
+[VirtualPet](https://github.com/lowpoplabs/VirtualPet) project's shared code.
+
+## Support
+
+Provided as-is. Bug reports welcome via GitHub Issues. No Discord, no custom
+work, no promises on turnaround.
+
+## License
+
+[MIT](LICENSE).

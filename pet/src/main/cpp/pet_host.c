@@ -24,6 +24,7 @@
 
 #include "lvgl.h"
 #include "pet_app.h"
+#include "pet_pages.h"      /* from the shared app's own src folder: which page is open */
 #include "pet_sense.h"
 #include "pet_sound.h"
 
@@ -341,6 +342,34 @@ JNI(void, shown)(JNIEnv *env, jobject self, jboolean visible)
     if (pet_app_screen_dark() == (bool)visible) {
         pet_app_button();
     }
+}
+
+/*
+ * The phone's back gesture. If one of the pet's pages is open it goes back
+ * to the pet and this returns true; on the home screen it returns false and
+ * the phone does what it usually does.
+ */
+JNI(jboolean, back)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    if (!s_started || pet_pages_current() == PAGE_HOME) {
+        return false;
+    }
+    pet_pages_open(PAGE_HOME);
+    return true;
+}
+
+/*
+ * Whether the phone should keep its screen lit: the watch's desk mode, where
+ * a plugged-in pet stays on show, dimmed. In carry mode, on battery, or once
+ * the pet's own screen has gone dark, the phone's usual timeout applies.
+ */
+JNI(jboolean, wantsScreenOn)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    return s_started && s_charging && !pet_app_carry() && !pet_app_screen_dark();
 }
 
 JNI(void, saveNow)(JNIEnv *env, jobject self)
