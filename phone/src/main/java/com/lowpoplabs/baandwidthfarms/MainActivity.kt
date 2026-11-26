@@ -133,7 +133,7 @@ class MainActivity : Activity() {
 
     private fun goBack() {
         when {
-            current == MORE && moreTab.back() -> Unit
+            current == PET && petTab.back() -> Unit
             current != PET -> open(PET)
             else -> moveTaskToBack(true)
         }

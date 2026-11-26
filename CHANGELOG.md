@@ -13,9 +13,10 @@ Shared pet code: 0.4.13.
   foods, growth, forms and rules, with the same words. The pet is drawn at the phone's own
   size, and a tap pats it.
 - **Screens made for a phone**: five tabs along the bottom. The Pet tab shows the pet, what
-  it just ate, its name (with Rename), its stomach and mood, what it wants, today's meals, where it is and today's
-  journal entry. The More tab has the pet's card (its facts, its favourite
-  food, retiring and starting over), the pet's settings and the way to the phone's.
+  it just ate, its stomach and mood, what it wants, today's meals, where it is and today's
+  journal entry. Holding the pet, or tapping its name, opens its card, as on the watch:
+  its name and the way to change it, its facts, and its favourite food. The More tab has
+  the pet's settings, starting over, and the way to the phone's settings.
   Diet, Journal and Finds are not built yet.
 - **Listening in the background** for Bluetooth and Wi-Fi, with the screen off and while the
   phone sleeps. It only listens: it never connects to, pairs with or answers anything.
