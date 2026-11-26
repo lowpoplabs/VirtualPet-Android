@@ -1,0 +1,427 @@
+/*
+ * The Android host for the shared pet app: what firmware/main is on the
+ * watch and sim/main.c is on the desktop. It gives LVGL a screen to draw on
+ * and a finger to read, and gives the app its platform services (pet_hal_t):
+ * the time, the battery, somewhere to save, and sound.
+ *
+ * LVGL is not safe to call from two threads. Kotlin keeps one thread for the
+ * pet (see Pet.kt) and makes every call here from it, with two exceptions
+ * that are written to be safe from the screen's own thread: host_touch and
+ * host_set_surface.
+ */
+#include <jni.h>
+#include <math.h>
+#include <pthread.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include <android/log.h>
+#include <android/native_window.h>
+#include <android/native_window_jni.h>
+
+#include "lvgl.h"
+#include "pet_app.h"
+#include "pet_sound.h"
+
+/* The watch's screen. The shared app is laid out for this size (or 480x480), and no other. */
+#define SCREEN_W 410
+#define SCREEN_H 502
+
+#define JNI(ret, name) JNIEXPORT ret JNICALL Java_com_lowpoplabs_baandwidthfarms_pet_PetNative_##name
+
+/* ---- Screen ------------------------------------------------------------ */
+
+/* What LVGL has drawn: the whole picture, always. LVGL refuses memory that is not lined up. */
+static _Alignas(64) uint16_t s_frame[SCREEN_W * SCREEN_H];
+static ANativeWindow *s_window;                 /* where it is shown; NULL while the app is out of sight */
+static pthread_mutex_t s_window_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* Copies the picture to the phone's screen, which enlarges it to fit. */
+static void present(void)
+{
+    pthread_mutex_lock(&s_window_lock);
+    ANativeWindow_Buffer out;
+    if (s_window && ANativeWindow_lock(s_window, &out, NULL) == 0) {
+        int rows = out.height < SCREEN_H ? out.height : SCREEN_H;
+        int cols = out.width < SCREEN_W ? out.width : SCREEN_W;
+        for (int y = 0; y < rows; y++) {
+            memcpy((uint16_t *)out.bits + (size_t)y * out.stride, &s_frame[y * SCREEN_W],
+                   (size_t)cols * sizeof(uint16_t));
+        }
+        ANativeWindow_unlockAndPost(s_window);
+    }
+    pthread_mutex_unlock(&s_window_lock);
+}
+
+static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px)
+{
+    LV_UNUSED(area);
+    LV_UNUSED(px);
+    /* LVGL draws straight into s_frame; when it has finished a frame, show it. */
+    if (lv_display_flush_is_last(disp)) {
+        present();
+    }
+    lv_display_flush_ready(disp);
+}
+
+/* ---- Touch ------------------------------------------------------------- */
+
+static volatile int s_touch_x, s_touch_y;
+static volatile bool s_touch_down;
+
+static void touch_cb(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    LV_UNUSED(indev);
+    data->point.x = s_touch_x;
+    data->point.y = s_touch_y;
+    data->state = s_touch_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+/* ---- Platform services -------------------------------------------------- */
+
+static uint32_t tick_cb(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t);     /* keeps counting while the phone sleeps */
+    return (uint32_t)(t.tv_sec * 1000 + t.tv_nsec / 1000000);
+}
+
+/* Local time, so that a multiple of 86400 is local midnight. */
+static uint32_t host_now(void)
+{
+    time_t t = time(NULL);
+    struct tm local;
+    localtime_r(&t, &local);
+    return (uint32_t)(t + local.tm_gmtoff);
+}
+
+static uint32_t host_random(void)
+{
+    return arc4random();
+}
+
+static volatile int s_battery = -1;
+static volatile bool s_charging = true;
+
+static int host_battery(void) { return s_battery; }
+static bool host_usb(void) { return s_charging; }
+
+/* The phone lights its own screen, so "dark" is drawn: a black sheet over the picture. */
+static void host_brightness(int percent)
+{
+    static lv_obj_t *shade;
+    if (!shade) {
+        shade = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(shade);
+        lv_obj_set_size(shade, LV_PCT(100), LV_PCT(100));
+        lv_obj_set_style_bg_color(shade, lv_color_black(), 0);
+        lv_obj_remove_flag(shade, LV_OBJ_FLAG_CLICKABLE);
+    }
+    int full = 60;      /* the app's "bright" level counts as fully lit */
+    int dark = percent >= full ? 0 : (full - percent) * 255 / full;
+    lv_obj_set_style_bg_opa(shade, (lv_opa_t)dark, 0);
+}
+
+/* Files in the app's own private folder, which no other app can read. */
+static char s_dir[512];
+
+static size_t file_load(const char *name, void *buf, size_t cap)
+{
+    char path[600];
+    snprintf(path, sizeof(path), "%s/%s", s_dir, name);
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return 0;
+    }
+    size_t n = fread(buf, 1, cap, f);
+    fclose(f);
+    return n;
+}
+
+/* Written beside the old file and then swapped in, so a crash mid-write cannot lose the pet. */
+static bool file_save(const char *name, const void *data, size_t len)
+{
+    char path[600], fresh[610];
+    snprintf(path, sizeof(path), "%s/%s", s_dir, name);
+    snprintf(fresh, sizeof(fresh), "%s.new", path);
+    FILE *f = fopen(fresh, "wb");
+    if (!f) {
+        return false;
+    }
+    bool ok = fwrite(data, 1, len, f) == len;
+    ok = fclose(f) == 0 && ok;
+    return ok && rename(fresh, path) == 0;
+}
+
+static size_t host_load(void *buf, size_t cap) { return file_load("pet.bin", buf, cap); }
+static bool host_save(const void *data, size_t len) { return file_save("pet.bin", data, len); }
+static size_t host_load_settings(void *buf, size_t cap) { return file_load("settings.bin", buf, cap); }
+static bool host_save_settings(const void *data, size_t len) { return file_save("settings.bin", data, len); }
+
+/* Sounds wait here until Kotlin takes them (takeSound) and plays them. */
+#define SOUND_QUEUE 4
+static const pet_sound_t *s_sounds[SOUND_QUEUE];
+static unsigned s_sound_in, s_sound_out;
+
+static void host_play(const pet_sound_t *sound)
+{
+    if (s_sound_in - s_sound_out < SOUND_QUEUE) {
+        s_sounds[s_sound_in++ % SOUND_QUEUE] = sound;
+    }
+}
+
+static char s_version[48];
+
+static pet_hal_t s_hal = {
+    .battery_percent = host_battery,
+    .usb_powered = host_usb,
+    .now_s = host_now,
+    .random = host_random,
+    .load = host_load,
+    .save = host_save,
+    .play = host_play,
+    .set_brightness = host_brightness,
+    .load_settings = host_load_settings,
+    .save_settings = host_save_settings,
+    .version = s_version,
+    /* Left out on purpose: the phone's clock is right, there is no card, and names are never logged. */
+};
+
+/* ---- Made-up food, until the phone listens -------------------------------- */
+
+static const struct {
+    food_type_t type;
+    const char *name;
+    int weight;     /* how common */
+} DEMO_FOODS[] = {
+    {FOOD_WIFI_SECURED, "Example Net", 30},   {FOOD_BLE_UNKNOWN, "", 30},
+    {FOOD_BLE_PHONE, "", 20},                 {FOOD_WIFI_HIDDEN, "", 15},
+    {FOOD_WIFI_WPA3, "Elm Road", 8},          {FOOD_WIFI_OPEN, "Cafe Guest", 8},
+    {FOOD_WIFI_PRINTER, "Printer-0000", 5},   {FOOD_BLE_TRACKER, "", 5},
+    {FOOD_BLE_TV, "[TV] Den", 5},             {FOOD_BLE_WATCH, "Sport Watch", 4},
+    {FOOD_BLE_EARBUDS, "Example Buds", 4},    {FOOD_WIFI_HOTSPOT, "Pat's Phone", 3},
+    {FOOD_BLE_SPEAKER, "Party Speaker", 3},   {FOOD_WIFI_CAR, "Car WiFi 0000", 1},
+    {FOOD_BLE_CAR, "My Car", 1},
+};
+#define DEMO_COUNT ((int)(sizeof(DEMO_FOODS) / sizeof(DEMO_FOODS[0])))
+
+static void demo_feed(lv_timer_t *t)
+{
+    int total = 0;
+    for (int i = 0; i < DEMO_COUNT; i++) {
+        total += DEMO_FOODS[i].weight;
+    }
+    int pick = (int)lv_rand(0, (uint32_t)total - 1);
+    for (int i = 0; i < DEMO_COUNT; i++) {
+        pick -= DEMO_FOODS[i].weight;
+        if (pick < 0) {
+            pet_app_feed(DEMO_FOODS[i].type, food_value(DEMO_FOODS[i].type, lv_rand(0, 9999)),
+                         DEMO_FOODS[i].name);
+            break;
+        }
+    }
+    lv_timer_set_period(t, lv_rand(20000, 90000));
+}
+
+/* The same five pretend networks every time: one habitat, as if the phone never left home. */
+static void demo_scan(lv_timer_t *t)
+{
+    LV_UNUSED(t);
+    pet_scan_t scan = {.prints = 5, .wifi_heard = 7, .ble_heard = 4};
+    for (int i = 0; i < 5; i++) {
+        scan.print[i] = (uint16_t)(100 + i);
+    }
+    pet_app_scan(&scan);
+}
+
+/*
+ * LVGL's warnings, and the shared app's two ("pet save failed" and the
+ * like), go to the phone's log. Neither ever mentions anything the pet heard.
+ */
+static void log_cb(lv_log_level_t level, const char *text)
+{
+    __android_log_write(level >= LV_LOG_LEVEL_ERROR ? ANDROID_LOG_ERROR : ANDROID_LOG_WARN, "pet", text);
+}
+
+/* ---- What Kotlin calls ---------------------------------------------------- */
+
+static bool s_started;
+
+JNI(jstring, sharedVersion)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    return (*env)->NewStringUTF(env, SHARED_VERSION);
+}
+
+/* Starts LVGL and the pet. dir is where it may keep its two small files. */
+JNI(void, start)(JNIEnv *env, jobject self, jstring dir, jstring version, jboolean demo)
+{
+    LV_UNUSED(self);
+    if (s_started) {
+        return;
+    }
+    s_started = true;
+
+    const char *text = (*env)->GetStringUTFChars(env, dir, NULL);
+    snprintf(s_dir, sizeof(s_dir), "%s", text);
+    (*env)->ReleaseStringUTFChars(env, dir, text);
+    text = (*env)->GetStringUTFChars(env, version, NULL);
+    snprintf(s_version, sizeof(s_version), "%s", text);
+    (*env)->ReleaseStringUTFChars(env, version, text);
+
+    lv_init();
+    lv_log_register_print_cb(log_cb);
+    lv_tick_set_cb(tick_cb);
+
+    lv_display_t *disp = lv_display_create(SCREEN_W, SCREEN_H);
+    lv_display_set_buffers(disp, s_frame, NULL, sizeof(s_frame), LV_DISPLAY_RENDER_MODE_DIRECT);
+    lv_display_set_flush_cb(disp, flush_cb);
+
+    lv_indev_t *finger = lv_indev_create();
+    lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(finger, touch_cb);
+
+    pet_app_start(&s_hal);
+    if (demo) {
+        lv_timer_create(demo_feed, 5000, NULL);
+        lv_timer_create(demo_scan, 30000, NULL);
+    }
+}
+
+/* Lets LVGL and the pet do whatever is due. Returns how many milliseconds until it wants to be called again. */
+JNI(jint, tick)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    if (!s_started) {
+        return 1000;
+    }
+    uint32_t wait = lv_timer_handler();
+    return wait > 1000 ? 1000 : (jint)wait;
+}
+
+/* The phone's battery, as the pet's own: a low one makes it drowsy. */
+JNI(void, setPower)(JNIEnv *env, jobject self, jint percent, jboolean charging)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    s_battery = percent;
+    s_charging = charging;
+}
+
+/*
+ * The app came into sight or went out of it. Out of sight is the watch's
+ * dark screen: nothing is drawn, meals are counted up, and "N eaten while
+ * away" greets the owner on return. Going out of sight also saves.
+ */
+JNI(void, shown)(JNIEnv *env, jobject self, jboolean visible)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    if (!s_started) {
+        return;
+    }
+    if (!visible) {
+        pet_app_save_now();
+    }
+    /* The side button turns a lit screen off and a dark one on: press it when the two disagree. */
+    if (pet_app_screen_dark() == (bool)visible) {
+        pet_app_button();
+    }
+}
+
+JNI(void, saveNow)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    if (s_started) {
+        pet_app_save_now();
+    }
+}
+
+/* One line about the pet, for the text under the picture. No names of anything heard are in it. */
+JNI(jstring, describe)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    char about[200] = "";
+    if (s_started) {
+        pet_app_describe(about, sizeof(about));
+    }
+    return (*env)->NewStringUTF(env, about);
+}
+
+#define AUDIO_RATE 22050
+
+/* The next waiting sound as samples (16-bit, one channel, 22050 a second), or null when there is none. */
+JNI(jshortArray, takeSound)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    if (s_sound_in == s_sound_out) {
+        return NULL;
+    }
+    const pet_sound_t *sound = s_sounds[s_sound_out++ % SOUND_QUEUE];
+    static int16_t buf[AUDIO_RATE * 3];
+    const int cap = (int)(sizeof(buf) / sizeof(buf[0]));
+    int n = 0;
+    for (int i = 0; i < sound->count; i++) {
+        int len = AUDIO_RATE * sound->notes[i].ms / 1000;
+        for (int k = 0; k < len && n < cap; k++) {
+            /* A short fade at each end of a note, so it does not click. */
+            int edge = k < len - k ? k : len - k;
+            double env_gain = edge < 80 ? edge / 80.0 : 1.0;
+            double amp = sound->notes[i].hz ? 160.0 * sound->volume * env_gain : 0;
+            buf[n++] = (int16_t)(amp * sin(6.283185307 * sound->notes[i].hz * k / AUDIO_RATE));
+        }
+    }
+    jshortArray out = (*env)->NewShortArray(env, n);
+    if (out) {
+        (*env)->SetShortArrayRegion(env, out, 0, n, buf);
+    }
+    return out;
+}
+
+/* A finger on the picture, in the picture's own 410x502 points. Called from the screen's thread. */
+JNI(void, touch)(JNIEnv *env, jobject self, jint x, jint y, jboolean down)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    s_touch_x = x;
+    s_touch_y = y;
+    s_touch_down = down;
+}
+
+/* The place on the phone's screen to show the picture, or null when it has gone. Called from the screen's thread. */
+JNI(void, setSurface)(JNIEnv *env, jobject self, jobject surface)
+{
+    LV_UNUSED(self);
+    pthread_mutex_lock(&s_window_lock);
+    if (s_window) {
+        ANativeWindow_release(s_window);
+        s_window = NULL;
+    }
+    if (surface) {
+        s_window = ANativeWindow_fromSurface(env, surface);
+        if (s_window) {
+            ANativeWindow_setBuffersGeometry(s_window, SCREEN_W, SCREEN_H, WINDOW_FORMAT_RGB_565);
+        }
+    }
+    pthread_mutex_unlock(&s_window_lock);
+    present();      /* the picture as it stands, at once: LVGL only redraws what changes */
+}
+
+JNI(jint, screenWidth)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    return SCREEN_W;
+}
+
+JNI(jint, screenHeight)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    return SCREEN_H;
+}

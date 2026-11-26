@@ -8,16 +8,18 @@ repository. This project runs the same pet on an Android phone by building the
 watch's shared C code, not by rewriting it. It only listens: it never connects
 to, pairs with or probes anything it hears. By **LowPopLabs**.
 
-**Status:** just started. The app builds and shows that the shared pet code
-runs on the phone (its version and the foods it knows). There is no pet in it
-yet, and it listens to nothing.
+**Status:** early. The whole pet runs on the phone: the watch's own screens,
+drawn by the shared code with LVGL, in a picture the size of the watch's
+screen enlarged to the width of the phone. Tap, hold and swipe work as on the
+watch, and the pet is saved between runs. It does not listen yet: it is fed
+made-up food, and the app asks for no permissions.
 
 ## Layout
 
 | Folder | What it is |
 | --- | --- |
 | `VirtualPet/` | The watch project, as a git submodule pinned to one commit. Only `VirtualPet/app/` is used here: the shared pet code (`app/src`, `app/include`). |
-| `pet/` | The shared pet code built for Android with the NDK, and the glue that lets Kotlin call it. Apart from the app so that a watch app can use it later. |
+| `pet/` | The pet, for Android: the shared code and LVGL built with the NDK, the host that stands in for the watch (`pet/src/main/cpp/pet_host.c`: screen, touch, time, battery, saving, sound), and the Kotlin that runs it. Apart from the app so that a watch app can use it later. |
 | `phone/` | The phone app. |
 
 ## Build
@@ -36,6 +38,36 @@ downloads. Gradle fetches itself, and the first build fetches the NDK
 
 The second also installs the app on a phone plugged in with USB debugging
 switched on. The app's version is in `version.txt`.
+
+The first build also downloads LVGL, at the version the watch project's
+simulator names (`VirtualPet/sim/CMakeLists.txt`), so the two cannot drift
+apart: moving the submodule's pin moves LVGL with it.
+
+## Tests
+
+The watch project's seven test programs (`VirtualPet/sim/*_test.c`) are
+built for Android too and run on a phone or emulator, to show the shared
+code behaves there as it does on the watch. Build first, then:
+
+```powershell
+.\test.ps1
+```
+
+It works with the phone locked. With more than one device attached, name
+one: `.\test.ps1 -Device emulator-5554`.
+
+## How it fits together
+
+- The shared app is laid out for the watch's 410x502 screen, so that is the
+  size it is drawn at here. The phone enlarges the picture, which makes
+  small text a little soft.
+- The pet has one thread of its own (`Pet.kt`). Everything that calls the
+  shared code runs there, because LVGL must not be called from two threads.
+- The app being out of sight is the watch's dark screen: nothing is drawn,
+  meals are counted up, and "N eaten while away" greets you on return.
+- The pet's save and the settings are two small files in the app's private
+  folder. Android's backup is switched off for the app.
+- Sounds are not played while the phone is on silent or vibrate.
 
 ## Working with the submodule
 

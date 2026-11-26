@@ -1,17 +1,27 @@
 package com.lowpoplabs.baandwidthfarms.pet
 
-/* The shared pet code, written in C for the watch and built here unchanged. */
-object PetNative {
+import android.view.Surface
+
+/*
+ * The shared pet code, written in C for the watch and built here unchanged,
+ * and its Android host (pet_host.c). Use Pet, not this: all but touch and
+ * setSurface must be called from the pet's one thread.
+ */
+internal object PetNative {
     init {
         System.loadLibrary("pet")
     }
 
-    /** The version of the watch project's shared code this app was built with, such as "0.4.8". */
     external fun sharedVersion(): String
-
-    /** How many kinds of food the pet knows. */
-    external fun foodCount(): Int
-
-    /** The pet's own word for a kind of food, such as "speaker". */
-    external fun foodLabel(type: Int): String
+    external fun start(dir: String, version: String, demo: Boolean)
+    external fun tick(): Int
+    external fun setPower(percent: Int, charging: Boolean)
+    external fun shown(visible: Boolean)
+    external fun saveNow()
+    external fun describe(): String
+    external fun takeSound(): ShortArray?
+    external fun touch(x: Int, y: Int, down: Boolean)
+    external fun setSurface(surface: Surface?)
+    external fun screenWidth(): Int
+    external fun screenHeight(): Int
 }
