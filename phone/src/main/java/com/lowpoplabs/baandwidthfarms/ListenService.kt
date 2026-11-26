@@ -1,0 +1,295 @@
+package com.lowpoplabs.baandwidthfarms
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.BluetoothLeScanner
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.ParcelUuid
+import android.os.SystemClock
+import com.lowpoplabs.baandwidthfarms.pet.Pet
+
+/*
+ * The pet's ears. It listens, and nothing else: it never connects to, pairs
+ * with or answers anything it hears, and it writes nothing down. What it
+ * hears goes straight to the pet (Pet.heardWifi, Pet.heardBluetooth), which
+ * keeps only the kind of food each thing was.
+ *
+ * How to listen with the screen off was worked out with Pet Listener, the
+ * test app in VirtualPet/android/listener, on a Galaxy S22+:
+ *
+ * - Bluetooth must be scanned with filters. A scan that asks for everything
+ *   is paused whenever the screen is off. The filters name common makers
+ *   and services, plus a pair that between them match any device listing a
+ *   service at all (one wants a certain bit set, the other clear; a single
+ *   filter masked to nothing stops with the screen off).
+ * - Wi-Fi is heard whenever the phone finishes a scan for its own reasons,
+ *   and by asking for one every 31 seconds: Android allows four asks in two
+ *   minutes, and a second over the half minute keeps a fifth from landing
+ *   inside the two.
+ * - A timer does not fire while the phone sleeps, but filtered Bluetooth
+ *   results still arrive, so the jobs that must go on hang from those.
+ */
+class ListenService : Service() {
+
+    companion object {
+        private const val CHANNEL = "listening"
+        private const val WIFI_ASK_EVERY_MS = 31 * 1000L
+        /* Android quietly weakens a scan left running for 30 minutes. */
+        private const val BLE_RESTART_EVERY_MS = 25 * 60 * 1000L
+
+        /*
+         * Bluetooth company numbers of makers whose devices are everywhere.
+         * Each was checked against the Bluetooth SIG's published list
+         * (assigned_numbers/company_identifiers) on 2026-11-25.
+         */
+        private val MAKERS = intArrayOf(
+            0x004C,     // Apple
+            0x0075,     // Samsung
+            0x0006,     // Microsoft
+            0x00E0,     // Google
+            0x0087,     // Garmin
+            0x009E,     // Bose
+            0x012D,     // Sony
+        )
+
+        /*
+         * Sixteen-bit services that common devices announce. Whose each is
+         * was checked against the Bluetooth SIG's published lists
+         * (assigned_numbers/uuids) on 2026-11-25; what each is used for is
+         * from the listening tests.
+         */
+        private val SERVICES = intArrayOf(
+            0xFE2C,     // Google: Fast Pair, sent by earbuds and headphones
+            0xFD5A,     // Samsung: trackers
+            0xFEED,     // Tile: trackers
+            0xFD6F,     // Apple: exposure notification, still sent by some phones
+            0xFEAA,     // Google: Eddystone beacons
+            0xFEF3,     // Google: Android phones nearby, which the pet eats as phones
+            0xFCF1,     // Google: also sent by Android things, crumbs to the pet
+            0x180F,     // battery service
+            0x180D,     // heart rate: watches and straps
+            0x1812,     // human interface device: keyboards, mice, remotes
+        )
+
+        /* For the screen. */
+        @Volatile var running = false; private set
+        @Volatile var wifiOn = false; private set
+        @Volatile var problem = ""; private set
+
+        fun canHearBluetooth(c: Context) =
+            c.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+
+        fun canHearWifi(c: Context) =
+            c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private var scanner: BluetoothLeScanner? = null
+    private var wifi: WifiManager? = null
+    private var lastWifiAsk = 0L
+    private var bleStarted = 0L
+    private var started = false
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val heard = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            Senses.device(result)?.let { Pet.heardBluetooth(it) }
+            heartbeat()
+        }
+
+        override fun onBatchScanResults(results: List<ScanResult>) {
+            for (r in results) {
+                Senses.device(r)?.let { Pet.heardBluetooth(it) }
+            }
+            heartbeat()
+        }
+
+        override fun onScanFailed(errorCode: Int) {
+            problem = "Bluetooth would not scan (code $errorCode)."
+        }
+    }
+
+    private val wifiResults = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // Old results handed out again are not a new scan.
+            if (!intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false)) {
+                return
+            }
+            try {
+                @SuppressLint("MissingPermission")
+                val results = wifi?.scanResults ?: emptyList()
+                Pet.heardWifi(results.mapNotNull { Senses.network(it) })
+            } catch (e: SecurityException) {
+                problem = "Wi-Fi cannot be heard: Location is switched off or not allowed."
+            }
+        }
+    }
+
+    /* Asks for Wi-Fi even where no Bluetooth device is about to keep the heartbeat going. */
+    private val wifiTimer = object : Runnable {
+        override fun run() {
+            heartbeat()
+            handler.postDelayed(this, WIFI_ASK_EVERY_MS)
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (started) {
+            return START_STICKY
+        }
+        if (!canHearBluetooth(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        wifiOn = canHearWifi(this)
+
+        // Android 14 wants the kind of service stated, and the matching permission already granted.
+        var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        if (wifiOn) {
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        }
+        try {
+            startForeground(1, notification(), type)
+        } catch (e: Exception) {
+            problem = "Could not start listening (" + e.javaClass.simpleName + ")."
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        started = true
+        running = true
+        problem = ""
+        // The pet may not be awake yet: the service can be started with no screen open.
+        Pet.start(this, packageManager.getPackageInfo(packageName, 0).versionName ?: "", false)
+        startBluetooth()
+        if (wifiOn) {
+            wifi = applicationContext.getSystemService(WifiManager::class.java)
+            val filter = IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(wifiResults, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(wifiResults, filter)
+            }
+            handler.post(wifiTimer)
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        if (started) {
+            handler.removeCallbacks(wifiTimer)
+            stopBluetooth()
+            if (wifiOn) {
+                try {
+                    unregisterReceiver(wifiResults)
+                } catch (e: IllegalArgumentException) {
+                    // never registered
+                }
+            }
+            Pet.save()
+            running = false
+        }
+        super.onDestroy()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startBluetooth() {
+        val adapter = getSystemService(BluetoothManager::class.java)?.adapter
+        val s = adapter?.bluetoothLeScanner
+        if (adapter == null || !adapter.isEnabled || s == null) {
+            problem = "Bluetooth is switched off."
+            return
+        }
+        scanner = s
+        val gentle = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build()
+        try {
+            s.startScan(filters(), gentle, heard)
+            bleStarted = SystemClock.elapsedRealtime()
+        } catch (e: Exception) {
+            problem = "Bluetooth would not scan (" + e.javaClass.simpleName + ")."
+        }
+    }
+
+    private fun filters(): List<ScanFilter> {
+        val filters = ArrayList<ScanFilter>()
+        // Any service at all, as two filters on one bit of it.
+        val bit = ParcelUuid.fromString("00000001-0000-0000-0000-000000000000")
+        val clear = ParcelUuid.fromString("00000000-0000-0000-0000-000000000000")
+        filters.add(ScanFilter.Builder().setServiceUuid(bit, bit).build())
+        filters.add(ScanFilter.Builder().setServiceUuid(clear, bit).build())
+        for (maker in MAKERS) {
+            filters.add(ScanFilter.Builder().setManufacturerData(maker, ByteArray(0)).build())
+        }
+        for (service in SERVICES) {
+            val uuid = ParcelUuid.fromString(String.format("0000%04x-0000-1000-8000-00805f9b34fb", service))
+            filters.add(ScanFilter.Builder().setServiceUuid(uuid).build())
+            filters.add(ScanFilter.Builder().setServiceData(uuid, ByteArray(0)).build())
+        }
+        return filters
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopBluetooth() {
+        try {
+            scanner?.stopScan(heard)
+        } catch (e: Exception) {
+            // Bluetooth was switched off under us
+        }
+    }
+
+    /* Runs on every Bluetooth result, which arrive even while the phone sleeps, and on a timer while it is awake. */
+    private fun heartbeat() {
+        val now = SystemClock.elapsedRealtime()
+        if (wifiOn && now - lastWifiAsk >= WIFI_ASK_EVERY_MS) {
+            lastWifiAsk = now
+            try {
+                @Suppress("DEPRECATION")
+                wifi?.startScan()
+            } catch (e: SecurityException) {
+                // Location was switched off; the next results will say so.
+            }
+        }
+        if (scanner != null && now - bleStarted >= BLE_RESTART_EVERY_MS) {
+            stopBluetooth()
+            startBluetooth()
+        }
+    }
+
+    private fun notification(): Notification {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Listening", NotificationManager.IMPORTANCE_LOW)
+        )
+        val tap = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        return Notification.Builder(this, CHANNEL)
+            .setContentTitle("Your pet is listening")
+            .setContentText("For nearby Wi-Fi and Bluetooth, to eat. Nothing is connected to.")
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentIntent(tap)
+            .setOngoing(true)
+            .build()
+    }
+}

@@ -11,8 +11,26 @@ to, pairs with or probes anything it hears. By **LowPopLabs**.
 **Status:** early. The whole pet runs on the phone: the watch's own screens,
 drawn by the shared code with LVGL, in a picture the size of the watch's
 screen enlarged to the width of the phone. Tap, hold and swipe work as on the
-watch, and the pet is saved between runs. It does not listen yet: it is fed
-made-up food, and the app asks for no permissions.
+watch, and the pet is saved between runs. Once allowed, it listens for
+Bluetooth and Wi-Fi in the background and eats what it hears. It does not yet
+start itself after the phone restarts.
+
+## Privacy
+
+- It only listens. It never connects to, pairs with or answers anything.
+  Scans are the phone's ordinary ones: unlike the watch's Wi-Fi scan, which
+  is silent, Android's sends the same probe it sends whenever the phone
+  itself looks for networks.
+- It keeps what kind of food each thing was, badges, and scrambled 16-bit
+  prints of the fixed networks that mark a habitat. No addresses and no
+  network or device names are stored or logged. A name is shown while it is
+  eaten and then wiped.
+- Addresses are used in memory only: for a salted hash, so nothing is eaten
+  twice in a day, and to make the prints.
+- The app has no internet permission, so it cannot send anything anywhere,
+  and Android's backup is switched off for it.
+- Android will not let any app hear Wi-Fi without the Location permission.
+  No position is read. Bluetooth is declared as never used for location.
 
 ## Layout
 
@@ -68,6 +86,19 @@ one: `.\test.ps1 -Device emulator-5554`.
 - The pet's save and the settings are two small files in the app's private
   folder. Android's backup is switched off for the app.
 - Sounds are not played while the phone is on silent or vibrate.
+- Listening is a foreground service (`ListenService.kt`), set up as Pet
+  Listener's tests found works with the screen off: a filtered Bluetooth
+  scan, and a Wi-Fi scan asked for every 31 seconds. The maker and service
+  numbers in its filters were checked against the Bluetooth SIG's published
+  lists.
+- `pet_sense.c` is the Android counterpart of the radio-neutral part of the
+  watch's `firmware/main/sensing.c`: the shared classifiers and seen list,
+  and the prints and place names for habitats. The four numbers it needs
+  (a day before something can be eaten again, and three signal strengths)
+  are read out of the watch's file by the build, not copied.
+- Each Wi-Fi scan is one "scan" to the pet's places. Networks on 5 and
+  6 GHz are eaten too, which the watch cannot hear. Nothing reads the
+  motion sensor yet, so the pet does not know carried from still.
 
 ## Working with the submodule
 

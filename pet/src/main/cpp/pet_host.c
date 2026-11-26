@@ -24,6 +24,7 @@
 
 #include "lvgl.h"
 #include "pet_app.h"
+#include "pet_sense.h"
 #include "pet_sound.h"
 
 /* The watch's screen. The shared app is laid out for this size (or 480x480), and no other. */
@@ -285,6 +286,15 @@ JNI(void, start)(JNIEnv *env, jobject self, jstring dir, jstring version, jboole
     lv_indev_set_read_cb(finger, touch_cb);
 
     pet_app_start(&s_hal);
+
+    /* The number that scrambles habitat prints: random, made once, kept beside the save. */
+    uint32_t salt = 0;
+    if (file_load("placesalt.bin", &salt, sizeof(salt)) != sizeof(salt) || salt == 0) {
+        salt = arc4random() | 1;
+        file_save("placesalt.bin", &salt, sizeof(salt));
+    }
+    sense_init(salt);
+
     if (demo) {
         lv_timer_create(demo_feed, 5000, NULL);
         lv_timer_create(demo_scan, 30000, NULL);

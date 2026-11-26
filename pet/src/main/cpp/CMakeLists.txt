@@ -44,7 +44,24 @@ FetchContent_MakeAvailable(lvgl)
 # The shared app, built by its own CMake file as the simulator builds it.
 add_subdirectory(${SHARED}/app ${CMAKE_BINARY_DIR}/app)
 
-add_library(pet SHARED pet_host.c)
+# The numbers that say when something may be eaten again and how strong a
+# signal must be are in the watch's firmware, not in the shared app. They are
+# lifted out of it here, as written, so the phone and the watch cannot differ.
+set(WATCH_NUMBERS "/* Made by CMake from VirtualPet/firmware/main/sensing.c. Do not edit. */\n#pragma once\n")
+foreach(number REGROW_S PLACE_PRINT_MIN_RSSI PLACE_NAME_NEAR_RSSI PLACE_NAME_MIN_RSSI)
+    file(STRINGS ${SHARED}/firmware/main/sensing.c line REGEX "^#define ${number} +[-(0-9]")
+    list(LENGTH line found)
+    if(NOT found EQUAL 1)
+        message(FATAL_ERROR "${number} is no longer defined in VirtualPet/firmware/main/sensing.c as "
+                            "it was: look at what changed there and at pet_sense.c")
+    endif()
+    string(APPEND WATCH_NUMBERS "${line}\n")
+endforeach()
+file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/generated/watch_numbers.h CONTENT "${WATCH_NUMBERS}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SHARED}/firmware/main/sensing.c)
+
+add_library(pet SHARED pet_host.c pet_sense.c)
+target_include_directories(pet PRIVATE ${CMAKE_BINARY_DIR}/generated)
 target_compile_definitions(pet PRIVATE SHARED_VERSION="${SHARED_VERSION}")
 target_link_libraries(pet PRIVATE pet_app lvgl android log m)
 

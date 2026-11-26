@@ -1,44 +1,51 @@
 package com.lowpoplabs.baandwidthfarms
 
+import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.WindowInsets
+import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import com.lowpoplabs.baandwidthfarms.pet.Pet
 import com.lowpoplabs.baandwidthfarms.pet.PetView
 
 /*
- * One screen: the pet's picture at the top, as on the watch, and under it a
- * few plain lines about how it is doing.
+ * One screen: the pet's picture at the top, as on the watch, and under it
+ * the phone's own part: whether the pet is listening, and the button that
+ * lets it.
  */
 class MainActivity : Activity() {
 
     companion object {
-        /* The phone does not listen yet, so the pet is fed made-up food. Goes when listening arrives. */
-        private const val DEMO = true
+        private const val PREFS = "app"
+        private const val WANTED = "listening"      // the owner has asked the pet to listen
     }
 
     private lateinit var status: TextView
+    private lateinit var listen: Button
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
-            Pet.describe { about ->
-                status.text = (if (DEMO) "Not listening yet: this food is made up.\n\n" else "") + about +
-                    "\n\nShared pet code " + Pet.sharedVersion
-            }
+            show()
             handler.postDelayed(this, 2000)
         }
     }
 
+    private val prefs get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val version = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
-        Pet.start(this, version, DEMO)
+        Pet.start(this, packageManager.getPackageInfo(packageName, 0).versionName ?: "", false)
 
         val pad = (16 * resources.displayMetrics.density).toInt()
         val column = LinearLayout(this).apply {
@@ -53,18 +60,33 @@ class MainActivity : Activity() {
             }
         }
         column.addView(PetView(this))
+
+        val below = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+        }
+        listen = Button(this).apply {
+            textSize = 16f
+            setOnClickListener { if (ListenService.running) stopListening() else askThenListen() }
+        }
+        below.addView(listen)
         status = TextView(this).apply {
             textSize = 14f
             setTextColor(0xFFB8C0CC.toInt())
-            setPadding(pad, pad, pad, pad)
+            setPadding(0, pad, 0, 0)
         }
-        column.addView(status)
+        below.addView(status)
+        column.addView(ScrollView(this).apply { addView(below) })
         setContentView(column)
     }
 
     override fun onStart() {
         super.onStart()
         Pet.shown(true)
+        // It was listening when the app was last used: carry on.
+        if (prefs.getBoolean(WANTED, false) && !ListenService.running && ListenService.canHearBluetooth(this)) {
+            startForegroundService(Intent(this, ListenService::class.java))
+        }
         handler.post(refresh)
     }
 
@@ -72,5 +94,66 @@ class MainActivity : Activity() {
         handler.removeCallbacks(refresh)
         Pet.shown(false)
         super.onStop()
+    }
+
+    private fun show() {
+        val on = ListenService.running
+        listen.text = if (on) "Stop listening" else "Let the pet listen"
+        Pet.describe { about ->
+            status.text = buildString {
+                if (on) {
+                    append("Listening for Bluetooth")
+                    append(if (ListenService.wifiOn) " and Wi-Fi.\n" else " only. Wi-Fi needs the Location permission.\n")
+                } else {
+                    append("Not listening, so the pet has nothing to eat.\n\n")
+                    append("It only listens: it never connects to anything, and it keeps only what kind ")
+                    append("of food each thing was. No names, no addresses, no location. Android asks ")
+                    append("for the Location permission before it will let any app hear Wi-Fi; no ")
+                    append("position is read.\n")
+                }
+                if (ListenService.problem.isNotEmpty()) {
+                    append(ListenService.problem).append('\n')
+                }
+                append('\n').append(about)
+                append("\n\nShared pet code ").append(Pet.sharedVersion)
+            }
+        }
+    }
+
+    private fun askThenListen() {
+        val wanted = ArrayList<String>()
+        wanted.add(Manifest.permission.BLUETOOTH_SCAN)
+        wanted.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (Build.VERSION.SDK_INT >= 33) {
+            wanted.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val missing = wanted.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
+            startListening()
+        } else {
+            requestPermissions(missing.toTypedArray(), 1)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        // Bluetooth is enough to start; without Location it simply hears no Wi-Fi.
+        if (ListenService.canHearBluetooth(this)) {
+            startListening()
+        } else {
+            status.text = "The pet cannot listen without the Nearby devices permission."
+        }
+    }
+
+    private fun startListening() {
+        prefs.edit().putBoolean(WANTED, true).apply()
+        startForegroundService(Intent(this, ListenService::class.java))
+        handler.postDelayed({ show() }, 500)
+    }
+
+    private fun stopListening() {
+        prefs.edit().putBoolean(WANTED, false).apply()
+        stopService(Intent(this, ListenService::class.java))
+        handler.postDelayed({ show() }, 500)
     }
 }

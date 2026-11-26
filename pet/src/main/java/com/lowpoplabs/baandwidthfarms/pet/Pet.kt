@@ -68,11 +68,75 @@ object Pet {
         }
     }
 
+    /** Saves the pet now. It also saves itself after meals and every few minutes. */
+    fun save() {
+        handler.post {
+            if (started) {
+                PetNative.saveNow()
+            }
+        }
+    }
+
     /** One line about the pet, handed back on the main thread. */
     fun describe(then: (String) -> Unit) {
         handler.post {
             val text = if (started) PetNative.describe() else ""
             main.post { then(text) }
+        }
+    }
+
+    /** One network of a Wi-Fi scan. security: 0 open, 1 secured, 2 WPA3. */
+    class Network(val address: ByteArray, val name: String, val security: Int, val rssi: Int)
+
+    /** One Bluetooth device, as it describes itself. -1 for a number it did not send. */
+    class Device(
+        val address: ByteArray, val name: String, val company: Int, val payload: ByteArray?,
+        val appearance: Int, val services: IntArray, val dataService: Int, val dataByte: Int
+    )
+
+    /**
+     * What one Wi-Fi scan heard. The pet eats what is new to it and takes note of where it is.
+     * The list is used on the pet's thread and then dropped; nothing in it is kept.
+     */
+    fun heardWifi(networks: List<Network>) {
+        handler.post {
+            if (!started) {
+                return@post
+            }
+            PetNative.wifiBegin()
+            // Strongest first, so the networks that mark the place are the nearest ones.
+            for (n in networks.sortedByDescending { it.rssi }) {
+                PetNative.wifiNetwork(n.address, n.name, n.security, n.rssi)
+            }
+            PetNative.wifiEnd()
+            nudge()
+        }
+    }
+
+    /** A Bluetooth device was heard. The pet eats it unless it already has today. */
+    fun heardBluetooth(d: Device) {
+        handler.post {
+            if (!started) {
+                return@post
+            }
+            PetNative.bleDevice(d.address, d.name, d.company, d.payload, d.appearance, d.services, d.dataService, d.dataByte)
+            nudge()
+        }
+    }
+
+    /*
+     * While the phone sleeps the loop's own timer does not fire, but what is
+     * heard still arrives. Each arrival moves the pet's clock on, so it goes on
+     * living (and saving) through the night.
+     */
+    private var lastNudge = 0L
+
+    private fun nudge() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastNudge >= 250) {
+            lastNudge = now
+            handler.removeCallbacks(loop)
+            loop.run()
         }
     }
 

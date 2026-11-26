@@ -22,6 +22,13 @@ internal object PetNative {
     external fun takeSound(): ShortArray?
     external fun touch(x: Int, y: Int, down: Boolean)
     external fun setSurface(surface: Surface?)
+    external fun wifiBegin()
+    external fun wifiNetwork(bssid: ByteArray, ssid: String, sec: Int, rssi: Int)
+    external fun wifiEnd()
+    external fun bleDevice(
+        address: ByteArray, name: String, company: Int, payload: ByteArray?, appearance: Int,
+        uuids: IntArray, svcUuid: Int, svcByte: Int
+    )
     external fun screenWidth(): Int
     external fun screenHeight(): Int
 }
