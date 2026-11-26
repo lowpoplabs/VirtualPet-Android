@@ -23,6 +23,7 @@ object Look {
     const val WARN = 0xFFFFB454.toInt()
     const val FIND = 0xFFFFE27A.toInt()
     const val PANEL = 0xFF1A1F27.toInt()
+    const val PRESS = 0xFF2C3440.toInt()
     const val BRIGHT = 0xFFE8ECF2.toInt()
 }
 

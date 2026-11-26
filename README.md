@@ -11,9 +11,10 @@ to, pairs with or probes anything it hears. By **LowPopLabs**.
 **Status:** early, and in the middle of a change. The pet itself is drawn by
 the shared code with LVGL, at the phone's own size. The screens around it are
 being rebuilt as the phone's own, five tabs along the bottom, with every word
-and number still read from the shared code. The Pet tab is built; Diet,
-Journal, Finds and More are not yet, so for now there is no way to reach the
-pet's card or its settings. The pet is saved between runs. Once allowed, it listens for
+and number still read from the shared code. The Pet and More tabs are built
+(More holds the pet's card and its settings); Diet, Journal and Finds are not
+yet, so the diet chart, the journal's week, the food-dex, badges, places and
+the farm cannot be seen for now. The pet is saved between runs. Once allowed, it listens for
 Bluetooth and Wi-Fi in the background and eats what it hears, and starts
 listening again by itself after the phone restarts or the app is updated.
 
@@ -106,7 +107,7 @@ without uninstalling, which loses their pet.
 
 ## Dev log (the meal log)
 
-The pet's Settings has a "Dev log" row, as on the watch. It is off unless
+The pet's settings, on the More tab, have a "Dev log" row, as on the watch. It is off unless
 you turn it on, and while it is off nothing is logged at all. Turned on, the
 phone writes `foodlog.csv` in the app's private folder: one row a meal, with the time, the
 kind of food, its value and the signal strength, a battery row every ten
@@ -121,8 +122,7 @@ The file has the watch's columns, so the watch project's tools read it:
 ```
 
 Two buttons appear on the "Phone settings" page while there is a log: one
-copies it to the phone's Downloads folder, the other deletes it. (While the
-More tab is not built, the row cannot be reached: it stays as it was set.)
+copies it to the phone's Downloads folder, the other deletes it.
 
 ## How it fits together
 
@@ -132,13 +132,18 @@ More tab is not built, the row cannot be reached: it stays as it was set.)
   two fifths of its height, and the shared code draws the pet at exactly
   that many pixels, so nothing is stretched.
 - Everything around the pet is the phone's own (`MainActivity.kt`, five
-  tabs; `PetTab.kt`). It works nothing out for itself: names, moods,
+  tabs; `PetTab.kt`, `MoreTab.kt`). It works nothing out for itself: names, moods,
   journal entries and counts are read from the shared code through
   `pet_ui.h`, the same functions the watch's pages use, so the two cannot
   come to say different things. The shared code says when to read again,
   and hands over the line about what was just eaten (`notice`).
 - That line may hold a name. It is shown for its few seconds and wiped,
   and is not held at all while the app is out of sight.
+- What the owner does (a setting, a name, a favourite food, retiring,
+  starting over) is handed to the shared code, which applies it, saves and
+  makes its sound, exactly as the watch's own buttons do. A setting is
+  stepped back or on, as on the watch. Retiring and starting over ask
+  first, with a button that must be held until it fills.
 - All the setting up (the listen switch, Wi-Fi after a restart, the meal
   log, about and privacy) is on a "Phone settings" page,
   `SettingsActivity.kt`, reached from the More tab.

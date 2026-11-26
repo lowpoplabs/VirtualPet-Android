@@ -589,3 +589,164 @@ JNI(jobjectArray, home)(JNIEnv *env, jobject self, jfloatArray numbers)
     }
     return words;
 }
+
+/* A list of words for Kotlin, filled in order. */
+typedef struct {
+    JNIEnv *env;
+    jobjectArray list;
+    int n;
+} words_t;
+
+static bool words_begin(words_t *w, JNIEnv *env, int count)
+{
+    w->env = env;
+    w->n = 0;
+    w->list = s_started ? (*env)->NewObjectArray(env, count, (*env)->FindClass(env, "java/lang/String"), NULL) : NULL;
+    return w->list != NULL;
+}
+
+static void word(words_t *w, const char *text)
+{
+    put(w->env, w->list, w->n++, text);
+}
+
+static void word_line(words_t *w, pet_line_t which)
+{
+    char buf[128];
+    pet_app_line(which, buf, sizeof(buf));
+    word(w, buf);
+}
+
+static void word_int(words_t *w, long value)
+{
+    char buf[24];
+    snprintf(buf, sizeof(buf), "%ld", value);
+    word(w, buf);
+}
+
+/*
+ * The More tab. Words: 0 the pet's name, 1 its stage, 2 its generation,
+ * 3 "1" when the life speed is fixed by a settings file, 4 the paragraph
+ * about the dev log; then three for each setting the shared code lists on
+ * this phone, in its order: the setting's number (to hand back to
+ * settingStep), its name, and what it is set to. Unused places are "".
+ */
+#define MORE_FIXED 5
+
+JNI(jobjectArray, more)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    words_t w;
+    if (!words_begin(&w, env, MORE_FIXED + 3 * SET_COUNT)) {
+        return NULL;
+    }
+    const pet_t *pet = pet_app_pet();
+    word(&w, pet->name);
+    word_line(&w, PET_LINE_STAGE);
+    word_int(&w, pet->generation);
+    word(&w, pet_app_settings()->speed_fixed ? "1" : "0");
+    word(&w, s_hal.dev_log_about);
+    for (int i = 0; i < SET_COUNT; i++) {
+        if (!pet_app_setting_shown((pet_setting_id_t)i)) {
+            continue;
+        }
+        char buf[48];
+        word_int(&w, i);
+        word(&w, pet_app_setting_label((pet_setting_id_t)i));
+        pet_app_setting_text((pet_setting_id_t)i, buf, sizeof(buf));
+        word(&w, buf);
+    }
+    while (w.n < MORE_FIXED + 3 * SET_COUNT) {
+        word(&w, "");
+    }
+    return w.list;
+}
+
+/*
+ * The pet's card. Words: 0 name, 1 what the bell is about ("" for none),
+ * 2 stage, 3 generation, 4 age, 5 traits, 6 meals, 7 eats mostly, 8 badges,
+ * 9 the favourite line, 10 the retiring line, 11 "1" while a favourite can
+ * still be chosen, 12 "1" when underfed, 13 "1" when it can retire, 14 the
+ * favourite as a number; then the favourites to choose from, 0 ("none") up.
+ */
+#define CARD_FIXED 15
+
+JNI(jobjectArray, card)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    words_t w;
+    if (!words_begin(&w, env, CARD_FIXED + PET_FAVOURITE_MAX + 1)) {
+        return NULL;
+    }
+    const pet_t *pet = pet_app_pet();
+    word(&w, pet->name);
+    word_line(&w, PET_LINE_BELL);
+    word_line(&w, PET_LINE_STAGE);
+    word_int(&w, pet->generation);
+    word_line(&w, PET_LINE_AGE);
+    word_line(&w, PET_LINE_TRAITS);
+    word_int(&w, (long)pet->meals);
+    word_line(&w, PET_LINE_EATS_MOSTLY);
+    word_line(&w, PET_LINE_BADGES);
+    word_line(&w, PET_LINE_FAVOURITE);
+    word_line(&w, PET_LINE_RETIRING);
+    word(&w, pet->stage < STAGE_ADULT ? "1" : "0");
+    word(&w, pet->is_static ? "1" : "0");
+    word(&w, pet_can_retire(pet) ? "1" : "0");
+    word_int(&w, pet->favourite);
+    /* A favourite is a food group plus one; 0 is none. */
+    word(&w, "none");
+    for (int f = 1; f <= PET_FAVOURITE_MAX; f++) {
+        word(&w, pet_group_name((pet_group_t)(f - 1)));
+    }
+    return w.list;
+}
+
+/* ---- What the phone's own screens do ----------------------------------------- */
+
+/* The - or + of a settings row, as on the watch: it is applied, kept and makes its sound. */
+JNI(void, settingStep)(JNIEnv *env, jobject self, jint id, jint dir)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    if (s_started && id >= 0 && id < SET_COUNT) {
+        pet_app_setting_step((pet_setting_id_t)id, dir);
+    }
+}
+
+/* Names the pet; "" takes the name away. The shared code cuts it to what it keeps. */
+JNI(void, rename)(JNIEnv *env, jobject self, jstring name)
+{
+    LV_UNUSED(self);
+    if (!s_started) {
+        return;
+    }
+    const char *text = (*env)->GetStringUTFChars(env, name, NULL);
+    pet_app_rename(text);
+    (*env)->ReleaseStringUTFChars(env, name, text);
+}
+
+JNI(jboolean, setFavourite)(JNIEnv *env, jobject self, jint favourite)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    return s_started && pet_app_set_favourite(favourite);
+}
+
+/* Sends the pet to the farm. The owner has been asked, by the phone. */
+JNI(jboolean, retire)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    return s_started && pet_app_retire();
+}
+
+/* A new egg in place of the pet. The owner has been asked, by the phone. */
+JNI(void, startOver)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    if (s_started) {
+        pet_app_start_over();
+    }
+}

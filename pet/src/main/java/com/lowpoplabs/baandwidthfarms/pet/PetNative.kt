@@ -37,4 +37,11 @@ internal object PetNative {
     external fun takeNotices(): Int
     external fun line(): String?
     external fun home(numbers: FloatArray): Array<String>?
+    external fun more(): Array<String>?
+    external fun card(): Array<String>?
+    external fun settingStep(id: Int, dir: Int)
+    external fun rename(name: String)
+    external fun setFavourite(favourite: Int): Boolean
+    external fun retire(): Boolean
+    external fun startOver()
 }

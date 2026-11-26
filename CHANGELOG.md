@@ -14,7 +14,9 @@ Shared pet code: 0.4.13.
   size, and a tap pats it.
 - **Screens made for a phone**: five tabs along the bottom. The Pet tab shows the pet, what
   it just ate, its stomach and mood, what it wants, today's meals, where it is and today's
-  journal entry. Diet, Journal, Finds and More are not built yet.
+  journal entry. The More tab has the pet's card (its name, its facts, its favourite
+  food, retiring and starting over), the pet's settings and the way to the phone's.
+  Diet, Journal and Finds are not built yet.
 - **Listening in the background** for Bluetooth and Wi-Fi, with the screen off and while the
   phone sleeps. It only listens: it never connects to, pairs with or answers anything.
 - **Starts again by itself** after the phone restarts, the app is updated, or Android
@@ -35,7 +37,8 @@ Shared pet code: 0.4.13.
   the meal log, and what the app keeps.
 
 ### Known limits
-- Only the Pet tab is built. Until the others are, the pet's card (its name and favourite
-  food), its settings, the food-dex, badges, places and the farm cannot be reached.
+- The Diet, Journal and Finds tabs are not built. Until they are, the diet chart, the
+  journal's week, recent finds, the food-dex, badges, places and the farm cannot be seen.
+  A place cannot be named, and the Dev log's preview of every form is not there.
 - Networks on 5 and 6 GHz are eaten as well as 2.4 GHz, which the watch cannot hear, so a
   phone pet's diet may lean further toward Wi-Fi than a watch pet's.

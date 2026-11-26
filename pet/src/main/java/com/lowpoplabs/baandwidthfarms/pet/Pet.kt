@@ -159,6 +159,81 @@ object Pet {
         }
     }
 
+    /** One of the pet's settings, as the shared code lists it: its name and what it is set to. */
+    class Setting(val id: Int, val label: String, val value: String)
+
+    /** The More tab's words, as the shared code gives them. */
+    class More(private val words: Array<String>) {
+        val name get() = words[0]
+        val stage get() = words[1]
+        val generation get() = words[2]
+        val speedFixed get() = words[3] == "1"
+        val devLogAbout get() = words[4]
+        val settings: List<Setting> = (5 until words.size - 2 step 3)
+            .filter { words[it].isNotEmpty() }
+            .map { Setting(words[it].toInt(), words[it + 1], words[it + 2]) }
+    }
+
+    fun more(then: (More) -> Unit) = read({ PetNative.more() }) { then(More(it)) }
+
+    /** The pet's card, as the shared code gives it. */
+    class Card(private val words: Array<String>) {
+        val name get() = words[0]
+        val bell get() = words[1]
+        val stage get() = words[2]
+        val generation get() = words[3]
+        val age get() = words[4]
+        val traits get() = words[5]
+        val meals get() = words[6]
+        val eatsMostly get() = words[7]
+        val badges get() = words[8]
+        val favouriteLine get() = words[9]
+        val retiringLine get() = words[10]
+        val canChooseFavourite get() = words[11] == "1"
+        val underfed get() = words[12] == "1"
+        val canRetire get() = words[13] == "1"
+        val favourite get() = words[14].toInt()
+        val favourites: List<String> get() = words.drop(15)
+    }
+
+    fun card(then: (Card) -> Unit) = read({ PetNative.card() }) { then(Card(it)) }
+
+    private fun read(get: () -> Array<String>?, then: (Array<String>) -> Unit) {
+        handler.post {
+            if (!started) {
+                return@post
+            }
+            val words = get() ?: return@post
+            main.post { then(words) }
+        }
+    }
+
+    /* Something the owner did. The shared code saves, and says to read again (Watcher.changed). */
+    private fun act(what: () -> Unit) {
+        handler.post {
+            if (started) {
+                what()
+                handler.removeCallbacks(loop)
+                loop.run()
+            }
+        }
+    }
+
+    /** The - (dir -1) or + (dir +1) of a setting. */
+    fun stepSetting(id: Int, dir: Int) = act { PetNative.settingStep(id, dir) }
+
+    /** Names the pet. "" takes its name away. */
+    fun rename(name: String) = act { PetNative.rename(name) }
+
+    /** Chooses its favourite food: a number from Card.favourites. */
+    fun setFavourite(favourite: Int) = act { PetNative.setFavourite(favourite) }
+
+    /** Sends the pet to the farm, if it has lived a full life. Ask the owner first. */
+    fun retire() = act { PetNative.retire() }
+
+    /** A new egg in place of the pet and all it had. Ask the owner first. */
+    fun startOver() = act { PetNative.startOver() }
+
     /** One network of a Wi-Fi scan. security: 0 open, 1 secured, 2 WPA3. */
     class Network(val address: ByteArray, val name: String, val security: Int, val rssi: Int, val mhz: Int)
 

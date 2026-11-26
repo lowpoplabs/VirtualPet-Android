@@ -26,9 +26,9 @@ import java.util.Date
 import java.util.Locale
 
 /*
- * The phone's own settings, apart from the pet's (which are the watch's, on
- * the pet's menu): whether it listens, hearing Wi-Fi after a restart, the
- * meal log, and what the app keeps.
+ * The phone's own settings, apart from the pet's (which are on the More
+ * tab): whether it listens, hearing Wi-Fi after a restart, the meal log, and
+ * what the app keeps.
  */
 class SettingsActivity : Activity() {
 
@@ -88,7 +88,7 @@ class SettingsActivity : Activity() {
         }
         column.addView(alwaysWhy)
 
-        // The meal log, for tuning. Shown only while there is one: see "Dev log" in the pet's own Settings.
+        // The meal log, for tuning. Shown only while there is one: see "Dev log" among the pet's settings, on the More tab.
         logTitle = heading("Meal log", 16f)
         column.addView(logTitle)
         logSave = Button(this).apply {
@@ -116,9 +116,7 @@ class SettingsActivity : Activity() {
                 "permission before it lets any app hear Wi-Fi.\n\n" +
                 "The app has no permission to use the internet, so nothing can leave this phone, " +
                 "and it is left out of Android's backups.\n\n" +
-                "Tap the pet to pat it and hold it for its card. Swipe left for its diet, right " +
-                "for its journal, up for the menu, down for recent finds. The pet's own settings " +
-                "are on its menu."
+                "Tap the pet to pat it. Its card and its own settings are on the More tab."
         })
         about = body().apply { setTextColor(0xFF7A8290.toInt()) }
         column.addView(about)
@@ -214,7 +212,7 @@ class SettingsActivity : Activity() {
                 logWhy.text = "Dev log is " + (if (logging) "on" else "off") + ". The meal log is " +
                     (log.length() / 1024) + " KB: the time, kind of food, value and signal strength of " +
                     "each meal, for tuning. No names and no addresses are in it. " +
-                    (if (logging) "Turn it off under Dev log in the pet's own Settings." else "")
+                    (if (logging) "Turn it off under Dev log, on the More tab." else "")
             }
         }
 
