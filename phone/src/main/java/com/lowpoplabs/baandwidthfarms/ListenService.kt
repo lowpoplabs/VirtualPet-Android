@@ -95,6 +95,20 @@ class ListenService : Service() {
         @Volatile var running = false; private set
         @Volatile var wifiOn = false; private set
         @Volatile var problem = ""; private set
+        /* Android would not let a start with no screen open hear Wi-Fi; opening the app puts it right. */
+        @Volatile var wifiHeldBack = false; private set
+        @Volatile var wifiNetworks = -1; private set       // in the last scan; -1 = none yet
+        @Volatile var wifiAt = 0L; private set             // when, by the wall clock
+        @Volatile var bluetoothAt = 0L; private set
+
+        private const val PREFS = "app"
+        private const val WANTED = "listening"
+
+        /** Whether the owner has asked the pet to listen. Remembered, so it can start again by itself. */
+        fun wanted(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(WANTED, false)
+
+        fun setWanted(c: Context, on: Boolean) =
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(WANTED, on).apply()
 
         fun canHearBluetooth(c: Context) =
             c.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
@@ -113,6 +127,7 @@ class ListenService : Service() {
     private val heard = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             Senses.device(result)?.let { Pet.heardBluetooth(it) }
+            bluetoothAt = System.currentTimeMillis()
             heartbeat()
         }
 
@@ -120,6 +135,7 @@ class ListenService : Service() {
             for (r in results) {
                 Senses.device(r)?.let { Pet.heardBluetooth(it) }
             }
+            bluetoothAt = System.currentTimeMillis()
             heartbeat()
         }
 
@@ -137,10 +153,19 @@ class ListenService : Service() {
             try {
                 @SuppressLint("MissingPermission")
                 val results = wifi?.scanResults ?: emptyList()
-                Pet.heardWifi(results.mapNotNull { Senses.network(it) })
+                val networks = results.mapNotNull { Senses.network(it) }
+                wifiNetworks = networks.size
+                wifiAt = System.currentTimeMillis()
+                Pet.heardWifi(networks)
             } catch (e: SecurityException) {
                 problem = "Wi-Fi cannot be heard: Location is switched off or not allowed."
             }
+        }
+    }
+
+    private val shutdown = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            Pet.save()
         }
     }
 
@@ -169,17 +194,36 @@ class ListenService : Service() {
         if (wifiOn) {
             type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         }
+        problem = ""
+        wifiHeldBack = false
         try {
             startForeground(1, notification(), type)
         } catch (e: Exception) {
-            problem = "Could not start listening (" + e.javaClass.simpleName + ")."
-            stopSelf()
-            return START_NOT_STICKY
+            /*
+             * Started with no screen open (after a restart), Android may refuse
+             * the part that needs Location. Bluetooth alone is still worth
+             * having, and opening the app starts the service afresh with Wi-Fi.
+             */
+            try {
+                startForeground(1, notification(wifiOn), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                wifiHeldBack = wifiOn
+                wifiOn = false
+            } catch (e2: Exception) {
+                problem = "Could not start listening (" + e2.javaClass.simpleName + ")."
+                stopSelf()
+                return START_NOT_STICKY
+            }
         }
 
         started = true
         running = true
-        problem = ""
+        wifiNetworks = -1
+        // Saved before the phone switches off, whatever the pet's own timing.
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(shutdown, IntentFilter(Intent.ACTION_SHUTDOWN), Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(shutdown, IntentFilter(Intent.ACTION_SHUTDOWN))
+        }
         // The pet may not be awake yet: the service can be started with no screen open.
         Pet.start(this, packageManager.getPackageInfo(packageName, 0).versionName ?: "", false)
         startBluetooth()
@@ -207,8 +251,14 @@ class ListenService : Service() {
                     // never registered
                 }
             }
+            try {
+                unregisterReceiver(shutdown)
+            } catch (e: IllegalArgumentException) {
+                // never registered
+            }
             Pet.save()
             running = false
+            wifiOn = false
         }
         super.onDestroy()
     }
@@ -276,7 +326,7 @@ class ListenService : Service() {
         }
     }
 
-    private fun notification(): Notification {
+    private fun notification(heldBack: Boolean = false): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Listening", NotificationManager.IMPORTANCE_LOW)
@@ -286,7 +336,10 @@ class ListenService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setContentTitle("Your pet is listening")
-            .setContentText("For nearby Wi-Fi and Bluetooth, to eat. Nothing is connected to.")
+            .setContentText(
+                if (heldBack) "For Bluetooth only since the phone restarted. Tap to let it hear Wi-Fi again."
+                else "For nearby Wi-Fi and Bluetooth, to eat. Nothing is connected to."
+            )
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentIntent(tap)
             .setOngoing(true)

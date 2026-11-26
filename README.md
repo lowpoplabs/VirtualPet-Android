@@ -12,8 +12,14 @@ to, pairs with or probes anything it hears. By **LowPopLabs**.
 drawn by the shared code with LVGL, in a picture the size of the watch's
 screen enlarged to the width of the phone. Tap, hold and swipe work as on the
 watch, and the pet is saved between runs. Once allowed, it listens for
-Bluetooth and Wi-Fi in the background and eats what it hears. It does not yet
-start itself after the phone restarts.
+Bluetooth and Wi-Fi in the background and eats what it hears, and starts
+listening again by itself after the phone restarts or the app is updated.
+
+Known limit: when the listener starts with no screen open (after a restart,
+an update, or Android closing the app), Android refuses it Wi-Fi, because
+that needs the Location permission "while using the app". It then listens
+for Bluetooth alone, and its notification says so. Opening the app puts
+Wi-Fi back.
 
 ## Privacy
 

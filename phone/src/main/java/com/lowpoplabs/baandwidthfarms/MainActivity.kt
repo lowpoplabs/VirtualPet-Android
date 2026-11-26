@@ -26,11 +26,6 @@ import com.lowpoplabs.baandwidthfarms.pet.PetView
  */
 class MainActivity : Activity() {
 
-    companion object {
-        private const val PREFS = "app"
-        private const val WANTED = "listening"      // the owner has asked the pet to listen
-    }
-
     private lateinit var status: TextView
     private lateinit var listen: Button
     private val handler = Handler(Looper.getMainLooper())
@@ -40,8 +35,6 @@ class MainActivity : Activity() {
             handler.postDelayed(this, 2000)
         }
     }
-
-    private val prefs get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,8 +77,14 @@ class MainActivity : Activity() {
         super.onStart()
         Pet.shown(true)
         // It was listening when the app was last used: carry on.
-        if (prefs.getBoolean(WANTED, false) && !ListenService.running && ListenService.canHearBluetooth(this)) {
-            startForegroundService(Intent(this, ListenService::class.java))
+        if (ListenService.wanted(this) && ListenService.canHearBluetooth(this)) {
+            // Started by itself with Wi-Fi held back: now that the app is open, start it afresh, whole.
+            if (ListenService.running && ListenService.wifiHeldBack) {
+                stopService(Intent(this, ListenService::class.java))
+            }
+            if (!ListenService.running || ListenService.wifiHeldBack) {
+                startForegroundService(Intent(this, ListenService::class.java))
+            }
         }
         handler.post(refresh)
     }
@@ -103,7 +102,23 @@ class MainActivity : Activity() {
             status.text = buildString {
                 if (on) {
                     append("Listening for Bluetooth")
-                    append(if (ListenService.wifiOn) " and Wi-Fi.\n" else " only. Wi-Fi needs the Location permission.\n")
+                    append(
+                        when {
+                            ListenService.wifiOn -> " and Wi-Fi.\n"
+                            ListenService.wifiHeldBack -> " only, since the phone restarted.\n"
+                            else -> " only. Wi-Fi needs the Location permission.\n"
+                        }
+                    )
+                    val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+                    if (ListenService.bluetoothAt != 0L) {
+                        append("Bluetooth last heard at ").append(clock.format(java.util.Date(ListenService.bluetoothAt))).append(".\n")
+                    }
+                    if (ListenService.wifiNetworks >= 0) {
+                        append("Wi-Fi last scanned at ").append(clock.format(java.util.Date(ListenService.wifiAt)))
+                        append(": ").append(ListenService.wifiNetworks).append(" networks.\n")
+                    } else if (ListenService.wifiOn) {
+                        append("No Wi-Fi scan has come back yet.\n")
+                    }
                 } else {
                     append("Not listening, so the pet has nothing to eat.\n\n")
                     append("It only listens: it never connects to anything, and it keeps only what kind ")
@@ -146,13 +161,13 @@ class MainActivity : Activity() {
     }
 
     private fun startListening() {
-        prefs.edit().putBoolean(WANTED, true).apply()
+        ListenService.setWanted(this, true)
         startForegroundService(Intent(this, ListenService::class.java))
         handler.postDelayed({ show() }, 500)
     }
 
     private fun stopListening() {
-        prefs.edit().putBoolean(WANTED, false).apply()
+        ListenService.setWanted(this, false)
         stopService(Intent(this, ListenService::class.java))
         handler.postDelayed({ show() }, 500)
     }
