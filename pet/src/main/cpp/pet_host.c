@@ -751,20 +751,29 @@ JNI(void, startOver)(JNIEnv *env, jobject self)
     }
 }
 
+/*
+ * The colour of each food group, on the diet chart and in the food-dex
+ * (GROUP_COLOR in the shared pet_pages.c, which keeps it to itself).
+ */
+static const int GROUP_COLOR[GROUP_COUNT] = {
+    [GROUP_NETWORKS] = 0x6FA8FF, [GROUP_SCAVENGE] = 0xFFB454, [GROUP_MUSIC] = 0xE58CF2,
+    [GROUP_CARS] = 0xFF6B6B,     [GROUP_GADGETS] = 0x8CF2B0,  [GROUP_OTHER] = 0x7A8494,
+};
+
 /* ---- The Finds tab: food-dex, badges, places and the farm --------------------- */
 
 /*
  * The food-dex (build_dex() in the shared pet_pages.c). Words: 0 how many
- * have been tasted, 1 "1" when that is all of them; then three for each
+ * have been tasted, 1 "1" when that is all of them; then four for each
  * food, in the shared code's order: "w" for a Wi-Fi food or "b" for a
  * Bluetooth one, its name ("? ? ?" until it has been eaten, as on the
- * watch), and how many times ("" until then).
+ * watch), how many times ("" until then), and its food group's colour.
  */
 JNI(jobjectArray, dex)(JNIEnv *env, jobject self)
 {
     LV_UNUSED(self);
     words_t w;
-    if (!words_begin(&w, env, 2 + 3 * FOOD_TYPE_COUNT)) {
+    if (!words_begin(&w, env, 2 + 4 * FOOD_TYPE_COUNT)) {
         return NULL;
     }
     const pet_t *pet = pet_app_pet();
@@ -783,6 +792,7 @@ JNI(jobjectArray, dex)(JNIEnv *env, jobject self)
             snprintf(buf, sizeof(buf), "x %lu", (unsigned long)pet->tasted[i]);
         }
         word(&w, buf);
+        word_int(&w, GROUP_COLOR[pet_food_group((food_type_t)i)]);
     }
     return w.list;
 }
@@ -923,4 +933,153 @@ JNI(jboolean, namePlace)(JNIEnv *env, jobject self, jint habitat, jstring name)
     bool ok = pet_app_name_place(habitat, text);
     (*env)->ReleaseStringUTFChars(env, name, text);
     return ok;
+}
+
+/* ---- The Diet and Journal tabs ------------------------------------------------ */
+
+#define DIET_DAYS 7
+#define DIET_NUMBERS (DIET_DAYS * GROUP_COUNT + 5 + GROUP_COUNT + PET_RECENT_MAX)
+
+/*
+ * The Diet tab (build_diet() and build_recent() in the shared pet_pages.c).
+ *
+ * Numbers: the week's points, a day at a time with today last, each day one
+ * number for each food group; then days done and needed, meals done and
+ * needed, and flags (1 a food group has gone missing, 2 a full life has
+ * been lived, 4 not yet adult); then each food group's colour; then, for
+ * each recent find, 1 if it was a new food.
+ *
+ * Words: the letter of each of the seven days; each food group's name; what
+ * has been missing; the stage; the two growth lines; what it is drifting
+ * toward; then three for each recent find, newest first: its time, what it
+ * was, and its value.
+ */
+JNI(jobjectArray, diet)(JNIEnv *env, jobject self, jintArray numbers)
+{
+    LV_UNUSED(self);
+    words_t w;
+    if (!words_begin(&w, env, DIET_DAYS + GROUP_COUNT + 5 + 3 * PET_RECENT_MAX)) {
+        return NULL;
+    }
+    const pet_t *pet = pet_app_pet();
+    jint n[DIET_NUMBERS] = {0};
+    int at = 0;
+    char buf[128];
+    static const char *const LETTER[7] = {"S", "M", "T", "W", "T", "F", "S"};
+
+    uint32_t today = pet->today.day;
+    for (int i = 0; i < DIET_DAYS; i++) {
+        uint32_t day = today - (DIET_DAYS - 1) + (uint32_t)i;
+        const pet_day_t *d = pet_app_day(day);
+        for (int g = 0; g < GROUP_COUNT; g++) {
+            n[at++] = d ? d->group_pts[g] : 0;
+        }
+        word(&w, LETTER[(day + 4) % 7]);
+    }
+    for (int g = 0; g < GROUP_COUNT; g++) {
+        word(&w, pet_group_name((pet_group_t)g));
+    }
+
+    int days_done, days_needed, meals_done, meals_needed;
+    pet_growth_counts(pet, &days_done, &days_needed, &meals_done, &meals_needed);
+    n[at++] = days_done;
+    n[at++] = days_needed;
+    n[at++] = meals_done;
+    n[at++] = meals_needed;
+    int flags = pet_app_line(PET_LINE_MISSING, buf, sizeof(buf)) ? 1 : 0;
+    word(&w, flags ? buf : "");
+    flags |= (pet->stage == STAGE_ADULT && pet->retire_ready) ? 2 : 0;
+    flags |= pet->stage < STAGE_ADULT ? 4 : 0;
+    n[at++] = flags;
+    for (int g = 0; g < GROUP_COUNT; g++) {
+        n[at++] = GROUP_COLOR[g];
+    }
+    word_line(&w, PET_LINE_STAGE);
+    word_line(&w, PET_LINE_GROWTH_DAYS);
+    word_line(&w, PET_LINE_GROWTH_MEALS);
+    word_line(&w, PET_LINE_LEANING);
+
+    const pet_recent_t *recent = NULL;
+    int count = pet_app_recent(&recent);
+    for (int i = 0; i < PET_RECENT_MAX; i++) {
+        if (i >= count || !recent) {
+            word(&w, "");
+            word(&w, "");
+            word(&w, "");
+            at++;
+            continue;
+        }
+        const pet_recent_t *r = &recent[i];
+        n[at++] = r->new_food;
+        snprintf(buf, sizeof(buf), "%02d:%02d", (int)(r->time % 86400 / 3600), (int)(r->time % 3600 / 60));
+        word(&w, buf);
+        pet_app_recent_text(i, buf, sizeof(buf));
+        word(&w, buf);
+        snprintf(buf, sizeof(buf), "+%.1f", (double)r->value);
+        word(&w, buf);
+    }
+
+    if (numbers && (*env)->GetArrayLength(env, numbers) >= DIET_NUMBERS) {
+        (*env)->SetIntArrayRegion(env, numbers, 0, DIET_NUMBERS, n);
+    }
+    return w.list;
+}
+
+/* How many numbers diet() fills, and how they divide, so Kotlin need not know the shared code's counts. */
+JNI(jint, dietNumbers)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    return DIET_NUMBERS;
+}
+
+JNI(jint, foodGroups)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    return GROUP_COUNT;
+}
+
+static void journal_words(words_t *w, const pet_t *pet, const pet_day_t *d)
+{
+    /* As journal_day() in the shared pet_pages.c. Day 0 of the count was a Thursday. */
+    static const char *const NAME[7] = {
+        "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+    };
+    char buf[200];
+    uint32_t ago = pet->today.day - d->day;
+    word(w, ago == 0 ? "Today" : (ago == 1 ? "Yesterday" : NAME[(d->day + 4) % 7]));
+    pet_journal_entry(pet, d, ago == 0, buf, sizeof(buf));
+    word(w, buf);
+    buf[0] = '\0';
+    if (d->foods > 0) {
+        snprintf(buf, sizeof(buf), "eaten %d    meals %d    kinds %d", d->foods, d->meals, d->types);
+    }
+    word(w, buf);
+}
+
+/*
+ * The Journal tab (build_journal() in the shared pet_pages.c). Three words
+ * for each day, today first and then the days before it that have a record:
+ * which day, its entry in the pet's voice, and its counts ("" for a day
+ * with nothing eaten). Unused places at the end are "".
+ */
+JNI(jobjectArray, journal)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    words_t w;
+    if (!words_begin(&w, env, 3 * (1 + PET_HISTORY_DAYS))) {
+        return NULL;
+    }
+    const pet_t *pet = pet_app_pet();
+    journal_words(&w, pet, &pet->today);
+    for (int i = 0; i < PET_HISTORY_DAYS; i++) {
+        if (pet->history[i].day != 0) {
+            journal_words(&w, pet, &pet->history[i]);
+        }
+    }
+    while (w.n < 3 * (1 + PET_HISTORY_DAYS)) {
+        word(&w, "");
+    }
+    return w.list;
 }

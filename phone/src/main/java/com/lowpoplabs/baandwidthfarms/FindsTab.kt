@@ -111,7 +111,7 @@ class FindsTab(private val activity: Activity, private val showPet: () -> Unit) 
                         gravity = Gravity.CENTER_VERTICAL
                         setPadding(0, dp(5), 0, dp(5))
                         // Not yet eaten: a shadow where the food will go, as on the watch.
-                        addView(dot(if (f.known) Look.ACCENT else Look.PRESS, 12), LinearLayout.LayoutParams(dp(12), dp(12)))
+                        addView(dot(if (f.known) f.color else Look.PRESS, 12), LinearLayout.LayoutParams(dp(12), dp(12)))
                         addView(ui.text(16f, if (f.known) Look.TEXT else Look.DIM).apply {
                             text = f.name
                             setPadding(dp(12), 0, 0, 0)

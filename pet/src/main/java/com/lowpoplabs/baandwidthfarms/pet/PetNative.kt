@@ -40,6 +40,10 @@ internal object PetNative {
     external fun more(): Array<String>?
     external fun card(): Array<String>?
     external fun dex(): Array<String>?
+    external fun diet(numbers: IntArray): Array<String>?
+    external fun dietNumbers(): Int
+    external fun foodGroups(): Int
+    external fun journal(): Array<String>?
     external fun badges(): Array<String>?
     external fun places(): Array<String>?
     external fun farm(): Array<String>?

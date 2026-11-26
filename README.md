@@ -8,13 +8,12 @@ repository. This project runs the same pet on an Android phone by building the
 watch's shared C code, not by rewriting it. It only listens: it never connects
 to, pairs with or probes anything it hears. By **LowPopLabs**.
 
-**Status:** early, and in the middle of a change. The pet itself is drawn by
-the shared code with LVGL, at the phone's own size. The screens around it are
-being rebuilt as the phone's own, five tabs along the bottom, with every word
-and number still read from the shared code. The Pet, Finds and More tabs are built
-(holding the pet opens its card; Finds has the food-dex, badges, places and
-the farm; More holds its settings). Diet and Journal are not yet, so the diet
-chart, recent finds and the journal's week cannot be seen for now. The pet is saved between runs. Once allowed, it listens for
+**Status:** early. The pet itself is drawn by the shared code with LVGL, at
+the phone's own size. The screens around it are the phone's own, five tabs
+along the bottom, with every word and number read from the shared code: Pet
+(holding the pet opens its card), Diet (the week's chart, growth and recent
+finds), Journal, Finds (the food-dex, badges, places and the farm) and More
+(the pet's settings and the phone's). The pet is saved between runs. Once allowed, it listens for
 Bluetooth and Wi-Fi in the background and eats what it hears, and starts
 listening again by itself after the phone restarts or the app is updated.
 
@@ -132,7 +131,8 @@ copies it to the phone's Downloads folder, the other deletes it.
   two fifths of its height, and the shared code draws the pet at exactly
   that many pixels, so nothing is stretched.
 - Everything around the pet is the phone's own (`MainActivity.kt`, five
-  tabs; `PetTab.kt`, `PetCard.kt`, `FindsTab.kt`, `MoreTab.kt`). It works nothing out for itself: names, moods,
+  tabs; `PetTab.kt`, `PetCard.kt`, `DietTab.kt`, `JournalTab.kt`,
+  `FindsTab.kt`, `MoreTab.kt`). It works nothing out for itself: names, moods,
   journal entries and counts are read from the shared code through
   `pet_ui.h`, the same functions the watch's pages use, so the two cannot
   come to say different things. The shared code says when to read again,

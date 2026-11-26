@@ -199,18 +199,77 @@ object Pet {
     fun card(then: (Card) -> Unit) = read({ PetNative.card() }) { then(Card(it)) }
 
     /** One food of the food-dex. Until it has been eaten its name is the watch's "? ? ?". */
-    class Food(val known: Boolean, val name: String, val times: String)
+    class Food(val known: Boolean, val name: String, val times: String, val color: Int)
 
     /** The food-dex, as the shared code gives it. */
     class Dex(words: Array<String>) {
         val tasted = words[0]
         val complete = words[1] == "1"
-        private val all = (2 until words.size - 2 step 3).map { Triple(words[it], words[it + 1], words[it + 2]) }
-        val wifi = all.filter { it.first == "w" }.map { Food(it.third.isNotEmpty(), it.second, it.third) }
-        val bluetooth = all.filter { it.first == "b" }.map { Food(it.third.isNotEmpty(), it.second, it.third) }
+        private val all = (2 until words.size - 3 step 4).map {
+            words[it] to Food(words[it + 2].isNotEmpty(), words[it + 1], words[it + 2], opaque(words[it + 3].toInt()))
+        }
+        val wifi = all.filter { it.first == "w" }.map { it.second }
+        val bluetooth = all.filter { it.first == "b" }.map { it.second }
     }
 
     fun dex(then: (Dex) -> Unit) = read({ PetNative.dex() }) { then(Dex(it)) }
+
+    /** One recent eating moment: when, what it was, and its value. No names are kept. */
+    class Recent(val time: String, val what: String, val value: String, val newFood: Boolean)
+
+    /** The Diet tab's words and numbers, as the shared code gives them. */
+    class Diet(words: Array<String>, numbers: IntArray, groupCount: Int) {
+        /** The last seven days, today last: each day's points for each food group. */
+        val week: List<List<Int>> = (0 until DAYS).map { d -> (0 until groupCount).map { g -> numbers[d * groupCount + g] } }
+        private val at = DAYS * groupCount
+        val daysDone = numbers[at]
+        val daysNeeded = numbers[at + 1]
+        val mealsDone = numbers[at + 2]
+        val mealsNeeded = numbers[at + 3]
+        val fullLife = numbers[at + 4] and 2 != 0
+        val growing = numbers[at + 4] and 4 != 0
+        val colors: List<Int> = (0 until groupCount).map { opaque(numbers[at + 5 + it]) }
+        val letters: List<String> = words.take(DAYS)
+        val groups: List<String> = words.drop(DAYS).take(groupCount)
+        private val w = DAYS + groupCount
+        val missing = words[w]
+        val stage = words[w + 1]
+        val growthDays = words[w + 2]
+        val growthMeals = words[w + 3]
+        val leaning = words[w + 4]
+        val recent: List<Recent> = (w + 5 until words.size - 2 step 3).mapIndexedNotNull { i, it ->
+            if (words[it].isEmpty()) null
+            else Recent(words[it], words[it + 1], words[it + 2], numbers[at + 5 + groupCount + i] != 0)
+        }
+
+        private companion object {
+            const val DAYS = 7
+        }
+    }
+
+    fun diet(then: (Diet) -> Unit) {
+        handler.post {
+            if (!started) {
+                return@post
+            }
+            val numbers = IntArray(PetNative.dietNumbers())
+            val words = PetNative.diet(numbers) ?: return@post
+            val groups = PetNative.foodGroups()
+            main.post { then(Diet(words, numbers, groups)) }
+        }
+    }
+
+    /** One day of the journal: which day, its entry in the pet's voice, and its counts ("" for none). */
+    class Day(val heading: String, val entry: String, val counts: String)
+
+    /** The journal: today first, then the days before it. */
+    fun journal(then: (List<Day>) -> Unit) = read({ PetNative.journal() }) { words ->
+        then((0 until words.size - 2 step 3).filter { words[it].isNotEmpty() }
+            .map { Day(words[it], words[it + 1], words[it + 2]) })
+    }
+
+    /* A colour from the shared code (red, green, blue) as Android wants it. */
+    private fun opaque(rgb: Int) = rgb or 0xFF000000.toInt()
 
     /** One badge: whether it is earned, its name, and how it is earned. */
     class Badge(val earned: Boolean, val name: String, val how: String)

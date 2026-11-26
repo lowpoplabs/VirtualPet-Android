@@ -40,7 +40,8 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
         progressBackgroundTintList = ColorStateList.valueOf(Look.PANEL)
     }
     private val mood = ui.text(16f, Look.TEXT)
-    private val bell = ui.text(15f, Look.WARN)
+    // What the pet wants, or that it is ready to retire. A tap opens the card, as the watch's bell does.
+    private val bell = ui.text(15f, Look.WARN).apply { setOnClickListener { show(true) } }
     private val counts = ui.text(15f, Look.TEXT)
     private val here = ui.text(15f, Look.TEXT)
     private val journal = ui.text(15f, Look.TEXT)
@@ -160,7 +161,7 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
             stomach.progress = (h.stomach * 10).toInt()
             mood.text = h.mood
             mood.setTextColor(if (h.moodNoticed) Look.WARN else Look.ACCENT)
-            bell.text = h.bell
+            bell.text = if (h.bell.isEmpty()) "" else "\uD83D\uDD14  ${h.bell}"
             bell.visibility = if (h.bell.isEmpty()) View.GONE else View.VISIBLE
             counts.text = h.counts
             counts.visibility = if (h.counts.isEmpty()) View.GONE else View.VISIBLE

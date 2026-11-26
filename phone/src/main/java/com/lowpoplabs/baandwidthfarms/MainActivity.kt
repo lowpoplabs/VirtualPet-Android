@@ -22,21 +22,20 @@ import com.lowpoplabs.baandwidthfarms.pet.Pet
  * watch project's shared code; everything around it is the phone's own, laid
  * out for a phone, with every word and number read from that same code.
  *
- * Built so far: the Pet tab (PetTab), the Finds tab (FindsTab) and the More
- * tab (MoreTab). Diet and Journal say that they are not.
+ * Pet (PetTab, with the pet's card), Diet (DietTab, with the recent finds),
+ * Journal (JournalTab), Finds (FindsTab: food-dex, badges, places, farm) and
+ * More (MoreTab: the pet's settings and the phone's).
  */
 class MainActivity : Activity() {
 
-    private val tabs = listOf("Pet", "Diet", "Journal", "Finds", "More")
-    private val icons = listOf(
-        R.drawable.tab_pet, R.drawable.tab_diet, R.drawable.tab_journal, R.drawable.tab_finds, R.drawable.tab_more
-    )
+    /* One tab: its page, and how it starts and stops reading the pet. */
+    private class Tab(val title: String, val icon: Int, val view: View, val start: () -> Unit, val stop: () -> Unit)
+
     private lateinit var petTab: PetTab
-    private lateinit var findsTab: FindsTab
     private lateinit var moreTab: MoreTab
-    private lateinit var laterText: TextView
+    private lateinit var tabs: List<Tab>
     private val labels = ArrayList<TextView>()
-    private var current = 0
+    private var current = PET
     private var inSight = false
 
     private val handler = Handler(Looper.getMainLooper())
@@ -66,19 +65,20 @@ class MainActivity : Activity() {
         }
 
         petTab = PetTab(this)
-        findsTab = FindsTab(this) { open(PET) }
+        val diet = DietTab(this)
+        val journal = JournalTab(this)
+        val finds = FindsTab(this) { open(PET) }
         moreTab = MoreTab(this, version) { open(PET) }
-        laterText = TextView(this).apply {
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setTextColor(Look.DIM)
-            setPadding((32 * dp).toInt(), 0, (32 * dp).toInt(), 0)
-        }
-        val pages = FrameLayout(this).apply {
-            addView(petTab.view)
-            addView(findsTab.view)
-            addView(moreTab.view)
-            addView(laterText)
+        tabs = listOf(
+            Tab("Pet", R.drawable.tab_pet, petTab.view, petTab::start, petTab::stop),
+            Tab("Diet", R.drawable.tab_diet, diet.view, diet::start, diet::stop),
+            Tab("Journal", R.drawable.tab_journal, journal.view, journal::start, journal::stop),
+            Tab("Finds", R.drawable.tab_finds, finds.view, finds::start, finds::stop),
+            Tab("More", R.drawable.tab_more, moreTab.view, moreTab::start, moreTab::stop),
+        )
+        val pages = FrameLayout(this)
+        for (tab in tabs) {
+            pages.addView(tab.view)
         }
         root.addView(pages, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
@@ -86,14 +86,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Look.PANEL)
         }
-        for ((i, title) in tabs.withIndex()) {
+        for ((i, tab) in tabs.withIndex()) {
             val label = TextView(this).apply {
-                text = title
+                text = tab.title
                 textSize = 12f
                 gravity = Gravity.CENTER
                 setPadding(0, (10 * dp).toInt(), 0, (10 * dp).toInt())
                 val side = (24 * dp).toInt()
-                setCompoundDrawables(null, getDrawable(icons[i])?.mutate()?.apply { setBounds(0, 0, side, side) }, null, null)
+                setCompoundDrawables(null, getDrawable(tab.icon)?.mutate()?.apply { setBounds(0, 0, side, side) }, null, null)
                 compoundDrawablePadding = (3 * dp).toInt()
                 setOnClickListener { open(i) }
             }
@@ -118,23 +118,23 @@ class MainActivity : Activity() {
             label.compoundDrawableTintList = ColorStateList.valueOf(color)
             label.typeface = if (i == tab) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
-        // The pet's tab is hidden, not removed, so its picture is there at once on return.
-        petTab.view.visibility = if (tab == PET) View.VISIBLE else View.INVISIBLE
-        findsTab.view.visibility = if (tab == FINDS) View.VISIBLE else View.GONE
-        moreTab.view.visibility = if (tab == MORE) View.VISIBLE else View.GONE
-        laterText.visibility = if (tab == PET || tab == FINDS || tab == MORE) View.GONE else View.VISIBLE
-        laterText.text = "The ${tabs[tab]} tab is not built yet."
+        for ((i, t) in tabs.withIndex()) {
+            // The pet's tab is hidden, not removed, so its picture is there at once on return.
+            t.view.visibility = if (i == tab) View.VISIBLE else if (i == PET) View.INVISIBLE else View.GONE
+        }
         watch()
     }
 
     /* A tab reads the pet only while it is the one in sight. One watches at a time: stop the others first. */
     private fun watch() {
-        if (!(inSight && current == PET)) petTab.stop()
-        if (!(inSight && current == FINDS)) findsTab.stop()
-        if (!(inSight && current == MORE)) moreTab.stop()
-        if (inSight && current == PET) petTab.start()
-        if (inSight && current == FINDS) findsTab.start()
-        if (inSight && current == MORE) moreTab.start()
+        for ((i, t) in tabs.withIndex()) {
+            if (!(inSight && i == current)) {
+                t.stop()
+            }
+        }
+        if (inSight) {
+            tabs[current].start()
+        }
     }
 
     private fun goBack() {
@@ -147,8 +147,6 @@ class MainActivity : Activity() {
 
     private companion object {
         const val PET = 0
-        const val FINDS = 3
-        const val MORE = 4
     }
 
     @Deprecated("Android 12 only; later versions use the callback registered in onCreate")
