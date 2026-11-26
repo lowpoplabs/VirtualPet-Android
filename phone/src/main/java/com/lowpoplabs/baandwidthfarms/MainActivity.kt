@@ -2,6 +2,7 @@ package com.lowpoplabs.baandwidthfarms
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
@@ -29,6 +30,9 @@ import com.lowpoplabs.baandwidthfarms.pet.Pet
 class MainActivity : Activity() {
 
     private val tabs = listOf("Pet", "Diet", "Journal", "Finds", "More")
+    private val icons = listOf(
+        R.drawable.tab_pet, R.drawable.tab_diet, R.drawable.tab_journal, R.drawable.tab_finds, R.drawable.tab_more
+    )
     private lateinit var petTab: PetTab
     private lateinit var later: LinearLayout
     private lateinit var laterText: TextView
@@ -92,9 +96,12 @@ class MainActivity : Activity() {
         for ((i, title) in tabs.withIndex()) {
             val label = TextView(this).apply {
                 text = title
-                textSize = 14f
+                textSize = 12f
                 gravity = Gravity.CENTER
-                setPadding(0, (16 * dp).toInt(), 0, (16 * dp).toInt())
+                setPadding(0, (10 * dp).toInt(), 0, (10 * dp).toInt())
+                val side = (24 * dp).toInt()
+                setCompoundDrawables(null, getDrawable(icons[i])?.mutate()?.apply { setBounds(0, 0, side, side) }, null, null)
+                compoundDrawablePadding = (3 * dp).toInt()
                 setOnClickListener { open(i) }
             }
             labels.add(label)
@@ -113,7 +120,9 @@ class MainActivity : Activity() {
     private fun open(tab: Int) {
         current = tab
         for ((i, label) in labels.withIndex()) {
-            label.setTextColor(if (i == tab) Look.ACCENT else Look.DIM)
+            val color = if (i == tab) Look.ACCENT else Look.DIM
+            label.setTextColor(color)
+            label.compoundDrawableTintList = ColorStateList.valueOf(color)
             label.typeface = if (i == tab) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
         // The pet's tab is hidden, not removed, so its picture is there at once on return.
