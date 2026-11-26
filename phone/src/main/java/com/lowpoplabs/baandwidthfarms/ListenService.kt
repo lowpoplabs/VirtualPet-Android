@@ -113,6 +113,10 @@ class ListenService : Service() {
         fun canHearBluetooth(c: Context) =
             c.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
 
+        /** "Allow all the time": lets a listener started with no screen open hear Wi-Fi too. */
+        fun canHearWifiAlways(c: Context) =
+            c.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+
         fun canHearWifi(c: Context) =
             c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     }

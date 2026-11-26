@@ -28,6 +28,8 @@ class MainActivity : Activity() {
 
     private lateinit var status: TextView
     private lateinit var listen: Button
+    private lateinit var always: Button
+    private lateinit var alwaysWhy: TextView
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -63,6 +65,21 @@ class MainActivity : Activity() {
             setOnClickListener { if (ListenService.running) stopListening() else askThenListen() }
         }
         below.addView(listen)
+        always = Button(this).apply {
+            textSize = 16f
+            text = "Keep hearing Wi-Fi after a restart"
+            // Android shows its own page for this one, where the owner picks "Allow all the time".
+            setOnClickListener { requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 2) }
+        }
+        below.addView(always)
+        alwaysWhy = TextView(this).apply {
+            textSize = 14f
+            setTextColor(0xFFB8C0CC.toInt())
+            text = "Optional. When the phone restarts, the pet starts listening again by itself, but " +
+                "Android only lets it hear Wi-Fi then if Location is set to \"Allow all the time\". " +
+                "Without that it hears Bluetooth alone until you open the app. No position is read either way."
+        }
+        below.addView(alwaysWhy)
         status = TextView(this).apply {
             textSize = 14f
             setTextColor(0xFFB8C0CC.toInt())
@@ -98,6 +115,10 @@ class MainActivity : Activity() {
     private fun show() {
         val on = ListenService.running
         listen.text = if (on) "Stop listening" else "Let the pet listen"
+        // Offered only once Wi-Fi is allowed at all, and until it is allowed all the time.
+        val offer = ListenService.canHearWifi(this) && !ListenService.canHearWifiAlways(this)
+        always.visibility = if (offer) android.view.View.VISIBLE else android.view.View.GONE
+        alwaysWhy.visibility = always.visibility
         Pet.describe { about ->
             status.text = buildString {
                 if (on) {
@@ -152,6 +173,10 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
+        if (requestCode == 2) {
+            show()
+            return
+        }
         // Bluetooth is enough to start; without Location it simply hears no Wi-Fi.
         if (ListenService.canHearBluetooth(this)) {
             startListening()

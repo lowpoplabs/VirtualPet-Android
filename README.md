@@ -19,7 +19,9 @@ Known limit: when the listener starts with no screen open (after a restart,
 an update, or Android closing the app), Android refuses it Wi-Fi, because
 that needs the Location permission "while using the app". It then listens
 for Bluetooth alone, and its notification says so. Opening the app puts
-Wi-Fi back.
+Wi-Fi back. The app offers a way round this, "Keep hearing Wi-Fi after a
+restart", which asks for Location "Allow all the time". It is optional, and
+no position is read either way.
 
 ## Privacy
 
