@@ -8,13 +8,34 @@ repository. This project runs the same pet on an Android phone by building the
 watch's shared C code, not by rewriting it. It only listens: it never connects
 to, pairs with or probes anything it hears. By **LowPopLabs**.
 
-**Status:** just started. There is no app to build yet.
+**Status:** just started. The app builds and shows that the shared pet code
+runs on the phone (its version and the foods it knows). There is no pet in it
+yet, and it listens to nothing.
 
 ## Layout
 
 | Folder | What it is |
 | --- | --- |
 | `VirtualPet/` | The watch project, as a git submodule pinned to one commit. Only `VirtualPet/app/` is used here: the shared pet code (`app/src`, `app/include`). |
+| `pet/` | The shared pet code built for Android with the NDK, and the glue that lets Kotlin call it. Apart from the app so that a watch app can use it later. |
+| `phone/` | The phone app. |
+
+## Build
+
+Needs Android Studio, for its Java and the Android SDK its setup wizard
+downloads. Gradle fetches itself, and the first build fetches the NDK
+(28.2.13676358) and CMake (3.22.1) into the SDK.
+
+```powershell
+.\build.ps1
+```
+
+```powershell
+.\build.ps1 -Install
+```
+
+The second also installs the app on a phone plugged in with USB debugging
+switched on. The app's version is in `version.txt`.
 
 ## Working with the submodule
 
