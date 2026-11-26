@@ -198,6 +198,64 @@ object Pet {
 
     fun card(then: (Card) -> Unit) = read({ PetNative.card() }) { then(Card(it)) }
 
+    /** One food of the food-dex. Until it has been eaten its name is the watch's "? ? ?". */
+    class Food(val known: Boolean, val name: String, val times: String)
+
+    /** The food-dex, as the shared code gives it. */
+    class Dex(words: Array<String>) {
+        val tasted = words[0]
+        val complete = words[1] == "1"
+        private val all = (2 until words.size - 2 step 3).map { Triple(words[it], words[it + 1], words[it + 2]) }
+        val wifi = all.filter { it.first == "w" }.map { Food(it.third.isNotEmpty(), it.second, it.third) }
+        val bluetooth = all.filter { it.first == "b" }.map { Food(it.third.isNotEmpty(), it.second, it.third) }
+    }
+
+    fun dex(then: (Dex) -> Unit) = read({ PetNative.dex() }) { then(Dex(it)) }
+
+    /** One badge: whether it is earned, its name, and how it is earned. */
+    class Badge(val earned: Boolean, val name: String, val how: String)
+
+    /** One place badge. tier: 0 not earned, 1 bronze, 2 silver, 3 gold. */
+    class PlaceBadge(val tier: Int, val name: String, val how: String)
+
+    /** The badges, as the shared code gives them: earned ones first, then the place badges. */
+    class Badges(words: Array<String>) {
+        val earned = words[0]
+        private val rows = (1 until words.size - 2 step 3).map { Triple(words[it], words[it + 1], words[it + 2]) }
+        val badges = rows.filter { !it.first.startsWith("p") }.map { Badge(it.first == "1", it.second, it.third) }
+        val places = rows.filter { it.first.startsWith("p") }
+            .map { PlaceBadge(it.first.drop(1).toIntOrNull() ?: 0, it.second, it.third) }
+    }
+
+    fun badges(then: (Badges) -> Unit) = read({ PetNative.badges() }) { then(Badges(it)) }
+
+    /** One habitat. id is handed back to namePlace; name is what the owner called it, "" for nothing. */
+    class Habitat(val id: Int, val label: String, val visits: String, val here: Boolean, val name: String)
+
+    /** The places, as the shared code gives them: home first. hereKind: "a" at a habitat, "w" somewhere unknown, "d" otherwise. */
+    class Places(words: Array<String>) {
+        val here = words[0]
+        val hereKind = words[1]
+        val habitats = (2 until words.size - 4 step 5).filter { words[it].isNotEmpty() }
+            .map { Habitat(words[it].toInt(), words[it + 1], words[it + 2], words[it + 3] == "1", words[it + 4]) }
+    }
+
+    fun places(then: (Places) -> Unit) = read({ PetNative.places() }) { then(Places(it)) }
+
+    /** A retired pet: its name, its form and generation, and its life. */
+    class Resident(val name: String, val form: String, val life: String)
+
+    /** The farm, as the shared code gives it: the newest resident first. */
+    class Farm(words: Array<String>) {
+        val retiring = words[0]
+        val canRetire = words[1] == "1"
+        val petName = words[2]
+        val movedOn = words[3]
+        val residents = (4 until words.size - 2 step 3).map { Resident(words[it], words[it + 1], words[it + 2]) }
+    }
+
+    fun farm(then: (Farm) -> Unit) = read({ PetNative.farm() }) { then(Farm(it)) }
+
     private fun read(get: () -> Array<String>?, then: (Array<String>) -> Unit) {
         handler.post {
             if (!started) {
@@ -227,6 +285,9 @@ object Pet {
 
     /** Chooses its favourite food: a number from Card.favourites. */
     fun setFavourite(favourite: Int) = act { PetNative.setFavourite(favourite) }
+
+    /** Names a habitat (Habitat.id). "" takes its name away. */
+    fun namePlace(habitat: Int, name: String) = act { PetNative.namePlace(habitat, name) }
 
     /** Sends the pet to the farm, if it has lived a full life. Ask the owner first. */
     fun retire() = act { PetNative.retire() }

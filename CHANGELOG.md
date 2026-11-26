@@ -17,7 +17,9 @@ Shared pet code: 0.4.13.
   journal entry. Holding the pet, or tapping its name, opens its card, as on the watch:
   its name and the way to change it, its facts, and its favourite food. The More tab has
   the pet's settings, starting over, and the way to the phone's settings.
-  Diet, Journal and Finds are not built yet.
+  The Finds tab has the food-dex, the badges, the places (each can be named) and the
+  farm, where a pet that has lived a full life is retired. Diet and Journal are not
+  built yet.
 - **Listening in the background** for Bluetooth and Wi-Fi, with the screen off and while the
   phone sleeps. It only listens: it never connects to, pairs with or answers anything.
 - **Starts again by itself** after the phone restarts, the app is updated, or Android
@@ -38,8 +40,9 @@ Shared pet code: 0.4.13.
   the meal log, and what the app keeps.
 
 ### Known limits
-- The Diet, Journal and Finds tabs are not built. Until they are, the diet chart, the
-  journal's week, recent finds, the food-dex, badges, places and the farm cannot be seen.
-  A place cannot be named, and the Dev log's preview of every form is not there.
+- The Diet and Journal tabs are not built. Until they are, the diet chart, recent finds
+  and the journal's week cannot be seen.
+- The farm lists retired pets in words; the watch also draws a small picture of each.
+- The Dev log's preview of every form is not there.
 - Networks on 5 and 6 GHz are eaten as well as 2.4 GHz, which the watch cannot hear, so a
   phone pet's diet may lean further toward Wi-Fi than a watch pet's.

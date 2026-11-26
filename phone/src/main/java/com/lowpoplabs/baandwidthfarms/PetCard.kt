@@ -2,12 +2,8 @@ package com.lowpoplabs.baandwidthfarms
 
 import android.app.AlertDialog
 import android.graphics.Typeface
-import android.text.InputFilter
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
-import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.lowpoplabs.baandwidthfarms.pet.Pet
 
@@ -16,15 +12,12 @@ import com.lowpoplabs.baandwidthfarms.pet.Pet
  * its name and the way to change it, its facts, and its favourite food. It
  * opens from the Pet tab by holding the pet, as on the watch, or by tapping
  * its name.
- *
- * Retiring is here only until the farm is built on the Finds tab, which is
- * where the watch has it.
+ * Retiring is on the farm, on the Finds tab, as on the watch.
  *
  * The words and values come from the shared code (Pet.card); the paragraph
- * under the favourite and the retiring wording are copied from the watch's
- * pages.
+ * under the favourite is copied from the watch's page.
  */
-class PetCard(private val ui: Ui, private val close: () -> Unit, private val retired: () -> Unit) {
+class PetCard(private val ui: Ui, private val close: () -> Unit) {
 
     private val name = ui.text(24f, Look.ACCENT).apply { typeface = Typeface.DEFAULT_BOLD }
     private val rename = ui.button("Rename") { askName() }
@@ -39,8 +32,6 @@ class PetCard(private val ui: Ui, private val close: () -> Unit, private val ret
         text = "Underfed: it needs a good few meals to recover."
         setPadding(ui.dp(4), ui.dp(10), ui.dp(4), 0)
     }
-    private val retire = ui.button("") { askRetire() }
-    private val retireWhy = ui.para()
     private var card: Pet.Card? = null
 
     val view: View = ui.scroll(ui.column().apply {
@@ -64,9 +55,6 @@ class PetCard(private val ui: Ui, private val close: () -> Unit, private val ret
         addView(favourite, ui.wide().apply { topMargin = ui.dp(12) })
         addView(favouriteWhy)
         addView(underfed)
-
-        addView(retire, ui.wide().apply { topMargin = ui.dp(20) })
-        addView(retireWhy.apply { setPadding(ui.dp(4), ui.dp(20), ui.dp(4), 0) })
     })
 
     /** Reads the card again from the shared code. */
@@ -93,12 +81,6 @@ class PetCard(private val ui: Ui, private val close: () -> Unit, private val ret
         favourite.visibility = choosing
         favouriteWhy.visibility = choosing
         underfed.visibility = if (c.underfed) View.VISIBLE else View.GONE
-
-        // The retiring line is the watch's button when the pet can retire, and otherwise says why not yet.
-        retire.text = c.retiringLine
-        retire.visibility = if (c.canRetire) View.VISIBLE else View.GONE
-        retireWhy.text = c.retiringLine
-        retireWhy.visibility = if (c.canRetire) View.GONE else View.VISIBLE
     }
 
     private fun fact(what: String, value: String) {
@@ -110,26 +92,7 @@ class PetCard(private val ui: Ui, private val close: () -> Unit, private val ret
         })
     }
 
-    /* Naming the pet. It keeps twelve letters; the shared code cuts anything longer, saves, and says to read again. */
-    private fun askName() {
-        val box = EditText(ui.activity).apply {
-            setText(card?.name ?: "")
-            setSelection(text.length)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            filters = arrayOf(InputFilter.LengthFilter(12))
-            hint = "Up to 12 letters"
-        }
-        val holder = FrameLayout(ui.activity).apply {
-            setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0)
-            addView(box)
-        }
-        AlertDialog.Builder(ui.activity)
-            .setTitle("Name your pet")
-            .setView(holder)
-            .setPositiveButton("Save") { _, _ -> Pet.rename(box.text.toString().trim()) }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
+    private fun askName() = ui.askName("Name your pet", card?.name ?: "") { Pet.rename(it) }
 
     private fun chooseFavourite() {
         val c = card ?: return
@@ -141,18 +104,5 @@ class PetCard(private val ui: Ui, private val close: () -> Unit, private val ret
             }
             .setNegativeButton("Cancel", null)
             .show()
-    }
-
-    private fun askRetire() {
-        val who = card?.name?.ifEmpty { null } ?: "This pet"
-        ui.hold(
-            "$who has lived a full life.", Look.ACCENT,
-            "It moves to the farm and leaves an egg that takes after it. Your badges, places " +
-                "and settings stay; the egg starts its own diet and food-dex.",
-            "Hold to retire", "Wait a while longer"
-        ) {
-            Pet.retire()
-            retired()
-        }
     }
 }

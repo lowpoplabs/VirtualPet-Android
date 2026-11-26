@@ -22,8 +22,8 @@ import com.lowpoplabs.baandwidthfarms.pet.Pet
  * watch project's shared code; everything around it is the phone's own, laid
  * out for a phone, with every word and number read from that same code.
  *
- * Built so far: the Pet tab (PetTab) and the More tab (MoreTab). Diet,
- * Journal and Finds say that they are not.
+ * Built so far: the Pet tab (PetTab), the Finds tab (FindsTab) and the More
+ * tab (MoreTab). Diet and Journal say that they are not.
  */
 class MainActivity : Activity() {
 
@@ -32,6 +32,7 @@ class MainActivity : Activity() {
         R.drawable.tab_pet, R.drawable.tab_diet, R.drawable.tab_journal, R.drawable.tab_finds, R.drawable.tab_more
     )
     private lateinit var petTab: PetTab
+    private lateinit var findsTab: FindsTab
     private lateinit var moreTab: MoreTab
     private lateinit var laterText: TextView
     private val labels = ArrayList<TextView>()
@@ -65,6 +66,7 @@ class MainActivity : Activity() {
         }
 
         petTab = PetTab(this)
+        findsTab = FindsTab(this) { open(PET) }
         moreTab = MoreTab(this, version) { open(PET) }
         laterText = TextView(this).apply {
             textSize = 16f
@@ -74,6 +76,7 @@ class MainActivity : Activity() {
         }
         val pages = FrameLayout(this).apply {
             addView(petTab.view)
+            addView(findsTab.view)
             addView(moreTab.view)
             addView(laterText)
         }
@@ -117,8 +120,9 @@ class MainActivity : Activity() {
         }
         // The pet's tab is hidden, not removed, so its picture is there at once on return.
         petTab.view.visibility = if (tab == PET) View.VISIBLE else View.INVISIBLE
+        findsTab.view.visibility = if (tab == FINDS) View.VISIBLE else View.GONE
         moreTab.view.visibility = if (tab == MORE) View.VISIBLE else View.GONE
-        laterText.visibility = if (tab == PET || tab == MORE) View.GONE else View.VISIBLE
+        laterText.visibility = if (tab == PET || tab == FINDS || tab == MORE) View.GONE else View.VISIBLE
         laterText.text = "The ${tabs[tab]} tab is not built yet."
         watch()
     }
@@ -126,8 +130,10 @@ class MainActivity : Activity() {
     /* A tab reads the pet only while it is the one in sight. One watches at a time: stop the others first. */
     private fun watch() {
         if (!(inSight && current == PET)) petTab.stop()
+        if (!(inSight && current == FINDS)) findsTab.stop()
         if (!(inSight && current == MORE)) moreTab.stop()
         if (inSight && current == PET) petTab.start()
+        if (inSight && current == FINDS) findsTab.start()
         if (inSight && current == MORE) moreTab.start()
     }
 
@@ -141,6 +147,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val PET = 0
+        const val FINDS = 3
         const val MORE = 4
     }
 

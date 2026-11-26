@@ -7,10 +7,13 @@ import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.InputFilter
+import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.LinearInterpolator
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -86,6 +89,27 @@ class Ui(val activity: Activity) {
         background = round(Look.PRESS)
         setPadding(dp(18), dp(12), dp(18), dp(12))
         setOnClickListener { tap() }
+    }
+
+    /* Asks for a name, of the pet or of a place. Each keeps twelve letters; the shared code cuts anything longer. */
+    fun askName(title: String, now: String, save: (String) -> Unit) {
+        val box = EditText(activity).apply {
+            setText(now)
+            setSelection(text.length)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            filters = arrayOf(InputFilter.LengthFilter(12))
+            hint = "Up to 12 letters"
+        }
+        val holder = FrameLayout(activity).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(box)
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(title)
+            .setView(holder)
+            .setPositiveButton("Save") { _, _ -> save(box.text.toString().trim()) }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     /*

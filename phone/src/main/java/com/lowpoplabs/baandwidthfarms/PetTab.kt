@@ -100,8 +100,7 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
         addView(ui.scroll(below), LinearLayout.LayoutParams(ui.match, 0, 1f))
     }
 
-    // After a retirement, back to the pet itself: that is where the goodbye and the new egg are seen.
-    private val card = PetCard(ui, close = { show(false) }, retired = { show(false) })
+    private val card = PetCard(ui, close = { show(false) })
     private var onCard = false
 
     val view: View = FrameLayout(activity).apply {

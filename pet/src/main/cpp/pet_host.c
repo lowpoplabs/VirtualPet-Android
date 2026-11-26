@@ -750,3 +750,177 @@ JNI(void, startOver)(JNIEnv *env, jobject self)
         pet_app_start_over();
     }
 }
+
+/* ---- The Finds tab: food-dex, badges, places and the farm --------------------- */
+
+/*
+ * The food-dex (build_dex() in the shared pet_pages.c). Words: 0 how many
+ * have been tasted, 1 "1" when that is all of them; then three for each
+ * food, in the shared code's order: "w" for a Wi-Fi food or "b" for a
+ * Bluetooth one, its name ("? ? ?" until it has been eaten, as on the
+ * watch), and how many times ("" until then).
+ */
+JNI(jobjectArray, dex)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    words_t w;
+    if (!words_begin(&w, env, 2 + 3 * FOOD_TYPE_COUNT)) {
+        return NULL;
+    }
+    const pet_t *pet = pet_app_pet();
+    int tasted = 0;
+    for (int i = 0; i < FOOD_TYPE_COUNT; i++) {
+        tasted += pet->tasted[i] > 0;
+    }
+    word_line(&w, PET_LINE_TILE_DEX);
+    word(&w, tasted == FOOD_TYPE_COUNT ? "1" : "0");
+    for (int i = 0; i < FOOD_TYPE_COUNT; i++) {
+        bool known = pet->tasted[i] > 0;
+        char buf[24] = "";
+        word(&w, i < FOOD_FIRST_BLE ? "w" : "b");
+        word(&w, known ? food_label((food_type_t)i) : "? ? ?");
+        if (known) {
+            snprintf(buf, sizeof(buf), "x %lu", (unsigned long)pet->tasted[i]);
+        }
+        word(&w, buf);
+    }
+    return w.list;
+}
+
+/*
+ * The badges (build_badges() in the shared pet_pages.c). Words: 0 how many
+ * are earned; then three for each row: a mark, a name, and how it is earned
+ * or how far it has got. The mark is "0" or "1" for a badge not earned or
+ * earned (earned ones first, as on the watch), and "p0" to "p3" for a place
+ * badge: none, bronze, silver, gold. The last place row is "Off the grid".
+ */
+JNI(jobjectArray, badges)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    words_t w;
+    if (!words_begin(&w, env, 1 + 3 * (BADGE_COUNT + PLACE_KIND_COUNT + 1))) {
+        return NULL;
+    }
+    const pet_t *pet = pet_app_pet();
+    char buf[64];
+    word_line(&w, PET_LINE_TILE_BADGES);
+    for (int pass = 0; pass < 2; pass++) {
+        for (int b = 0; b < BADGE_COUNT; b++) {
+            bool has = pet_has_badge(pet, (pet_badge_t)b);
+            if (has != (pass == 0)) {
+                continue;
+            }
+            word(&w, has ? "1" : "0");
+            word(&w, pet_badge_name((pet_badge_t)b));
+            word(&w, pet_badge_how((pet_badge_t)b));
+        }
+    }
+    for (int k = 0; k <= PLACE_KIND_COUNT; k++) {
+        bool grid = k == PLACE_KIND_COUNT;
+        int count = grid ? 0 : pet->places.kind[k].count;
+        int tier = grid ? pet->places.offgrid_tier : place_tier(count);
+        char mark[4];
+        snprintf(mark, sizeof(mark), "p%d", tier < 0 ? 0 : (tier > PLACE_TIER_MAX ? PLACE_TIER_MAX : tier));
+        if (!tier) {
+            snprintf(buf, sizeof(buf), "%s", grid ? "an hour with no signal at all"
+                                                  : place_kind_how((place_kind_t)k));
+        } else if (grid) {
+            snprintf(buf, sizeof(buf), "%s", place_tier_name(tier));
+        } else {
+            snprintf(buf, sizeof(buf), "%s, %d so far", place_tier_name(tier), count);
+        }
+        word(&w, mark);
+        word(&w, grid ? "Off the grid" : place_kind_name((place_kind_t)k));
+        word(&w, buf);
+    }
+    return w.list;
+}
+
+/*
+ * The places (build_places() in the shared pet_pages.c). Words: 0 where the
+ * pet is now, 1 how to draw that ("a" at a habitat, "w" somewhere it does
+ * not know, "d" otherwise); then five for each habitat, home first: its
+ * number (to hand back to namePlace), its name as listed, its visits and
+ * time, "1" if the pet is there now, and the name the owner gave it ("" for
+ * none). Unused places at the end are "".
+ */
+JNI(jobjectArray, places)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    words_t w;
+    if (!words_begin(&w, env, 2 + 5 * HABITAT_MAX)) {
+        return NULL;
+    }
+    const pet_places_t *pl = &pet_app_pet()->places;
+    char buf[96];
+    int home = places_home(pl);
+    bool unknown = pet_app_line(PET_LINE_HERE, buf, sizeof(buf));
+    word(&w, buf);
+    word(&w, pl->here >= 0 ? "a" : (unknown ? "w" : "d"));
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < HABITAT_MAX; i++) {
+            const habitat_t *h = &pl->habitat[i];
+            if (!h->prints || (i == home) != (pass == 0)) {
+                continue;
+            }
+            word_int(&w, i);
+            pet_app_habitat_text(i, 0, buf, sizeof(buf));
+            word(&w, buf);
+            pet_app_habitat_text(i, 1, buf, sizeof(buf));
+            word(&w, buf);
+            word(&w, i == pl->here ? "1" : "0");
+            word(&w, h->name);
+        }
+    }
+    while (w.n < 2 + 5 * HABITAT_MAX) {
+        word(&w, "");
+    }
+    return w.list;
+}
+
+/*
+ * The farm (build_farm() in the shared pet_pages.c). Words: 0 the retiring
+ * line (the watch's button when the pet can retire, otherwise why not yet),
+ * 1 "1" when it can, 2 the pet's name, 3 how many earlier pets have moved
+ * on, as a sentence ("" for none); then three lines for each resident,
+ * the newest first: its name, its form and generation, and its life.
+ */
+JNI(jobjectArray, farm)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    const pet_t *pet = s_started ? pet_app_pet() : NULL;
+    words_t w;
+    if (!pet || !words_begin(&w, env, 4 + 3 * pet->farm.count)) {
+        return NULL;
+    }
+    char buf[96] = "";
+    word_line(&w, PET_LINE_RETIRING);
+    word(&w, pet_can_retire(pet) ? "1" : "0");
+    word(&w, pet->name);
+    if (pet->farm.moved_on) {
+        snprintf(buf, sizeof(buf), pet->farm.moved_on == 1 ? "%d earlier pet has moved on."
+                                                             : "%d earlier pets have moved on.",
+                 pet->farm.moved_on);
+    }
+    word(&w, buf);
+    for (int i = pet->farm.count - 1; i >= 0; i--) {
+        for (int line = 0; line < 3; line++) {
+            pet_app_resident_text(i, line, buf, sizeof(buf));
+            word(&w, buf);
+        }
+    }
+    return w.list;
+}
+
+/* Names a habitat; "" takes the name away. The shared code cuts it to what it keeps. */
+JNI(jboolean, namePlace)(JNIEnv *env, jobject self, jint habitat, jstring name)
+{
+    LV_UNUSED(self);
+    if (!s_started) {
+        return false;
+    }
+    const char *text = (*env)->GetStringUTFChars(env, name, NULL);
+    bool ok = pet_app_name_place(habitat, text);
+    (*env)->ReleaseStringUTFChars(env, name, text);
+    return ok;
+}
