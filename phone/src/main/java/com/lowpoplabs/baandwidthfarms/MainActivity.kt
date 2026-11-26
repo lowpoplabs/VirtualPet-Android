@@ -3,6 +3,7 @@ package com.lowpoplabs.baandwidthfarms
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -11,26 +12,35 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import com.lowpoplabs.baandwidthfarms.pet.Pet
-import com.lowpoplabs.baandwidthfarms.pet.PetView
 
 /*
- * The pet's screen: its picture, as on the watch, and under it one quiet
- * line saying whether it is listening, with the way into the phone's own
- * settings. Everything to do with setting up is on that page
- * (SettingsActivity), so that day to day there is only the pet to look at.
+ * The app's one screen: five tabs along the bottom. The pet is drawn by the
+ * watch project's shared code; everything around it is the phone's own, laid
+ * out for a phone, with every word and number read from that same code.
+ *
+ * Built so far: the Pet tab (PetTab). Diet, Journal and Finds say so, and
+ * More holds only the way into the phone's settings.
  */
 class MainActivity : Activity() {
 
-    private lateinit var status: TextView
-    private lateinit var listen: Button
+    private val tabs = listOf("Pet", "Diet", "Journal", "Finds", "More")
+    private lateinit var petTab: PetTab
+    private lateinit var later: LinearLayout
+    private lateinit var laterText: TextView
+    private lateinit var phoneSettings: Button
+    private val labels = ArrayList<TextView>()
+    private var current = 0
+    private var inSight = false
+
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
-            show()
+            petTab.listening()
             handler.postDelayed(this, 2000)
         }
     }
@@ -38,11 +48,10 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Pet.start(this, packageManager.getPackageInfo(packageName, 0).versionName ?: "", false)
+        val dp = resources.displayMetrics.density
 
-        val pad = (16 * resources.displayMetrics.density).toInt()
-        val column = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
             setBackgroundColor(Color.BLACK)
             // Keep clear of the status bar and the gesture bar.
             setOnApplyWindowInsetsListener { v, insets ->
@@ -51,51 +60,80 @@ class MainActivity : Activity() {
                 insets
             }
         }
-        column.addView(
-            PetView(this),
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        )
 
-        status = TextView(this).apply {
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(0xFF7A8290.toInt())
-            setPadding(pad, pad, pad, pad / 2)
-        }
-        column.addView(status)
-
-        // Only until the pet has been let listen; after that it is a switch on the settings page.
-        listen = Button(this).apply {
+        petTab = PetTab(this)
+        laterText = TextView(this).apply {
             textSize = 16f
-            text = "Let the pet listen"
-            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java).putExtra(SettingsActivity.ASK, true)) }
+            gravity = Gravity.CENTER
+            setTextColor(Look.DIM)
+            setPadding((32 * dp).toInt(), 0, (32 * dp).toInt(), (16 * dp).toInt())
         }
-        column.addView(listen, wrap())
-
-        column.addView(Button(this).apply {
-            textSize = 14f
+        phoneSettings = Button(this).apply {
+            textSize = 16f
             text = "Phone settings"
-            setTextColor(0xFFB8C0CC.toInt())
-            setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
-        }, wrap())
-        setContentView(column)
+        }
+        later = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(laterText)
+            addView(phoneSettings, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val pages = FrameLayout(this).apply {
+            addView(petTab.view)
+            addView(later)
+        }
+        root.addView(pages, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // The back gesture closes the pet's open page first, and leaves the app only from the pet itself.
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Look.PANEL)
+        }
+        for ((i, title) in tabs.withIndex()) {
+            val label = TextView(this).apply {
+                text = title
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setPadding(0, (16 * dp).toInt(), 0, (16 * dp).toInt())
+                setOnClickListener { open(i) }
+            }
+            labels.add(label)
+            bar.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        root.addView(bar)
+        setContentView(root)
+        open(0)
+
+        // Back goes to the pet first, and leaves the app only from there.
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
         }
     }
 
-    private fun wrap() =
-        LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+    private fun open(tab: Int) {
+        current = tab
+        for ((i, label) in labels.withIndex()) {
+            label.setTextColor(if (i == tab) Look.ACCENT else Look.DIM)
+            label.typeface = if (i == tab) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
+        // The pet's tab is hidden, not removed, so its picture is there at once on return.
+        petTab.view.visibility = if (tab == 0) View.VISIBLE else View.INVISIBLE
+        later.visibility = if (tab == 0) View.GONE else View.VISIBLE
+        laterText.text = when (tab) {
+            4 -> "The pet's card and its settings are not built yet. The phone's own settings are here."
+            else -> "The ${tabs[tab]} tab is not built yet."
+        }
+        phoneSettings.visibility = if (tab == 4) View.VISIBLE else View.GONE
+        watch()
+    }
+
+    /* The Pet tab reads the pet only while it is the one in sight. */
+    private fun watch() {
+        if (inSight && current == 0) petTab.start() else petTab.stop()
+    }
 
     private fun goBack() {
-        Pet.back { closed ->
-            if (!closed) {
-                moveTaskToBack(true)
-            }
-        }
+        if (current != 0) open(0) else moveTaskToBack(true)
     }
 
     @Deprecated("Android 12 only; later versions use the callback registered in onCreate")
@@ -103,28 +141,18 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        inSight = true
         Pet.shown(true)
         ListenService.resume(this)
+        watch()
         handler.post(refresh)
     }
 
     override fun onStop() {
         handler.removeCallbacks(refresh)
+        inSight = false
+        watch()
         Pet.shown(false)
         super.onStop()
-    }
-
-    /* One line: all is well, or the one thing that is not. */
-    private fun show() {
-        val on = ListenService.running
-        listen.visibility = if (on || ListenService.wanted(this)) View.GONE else View.VISIBLE
-        status.text = when {
-            ListenService.problem.isNotEmpty() -> ListenService.problem
-            !on && ListenService.wanted(this) -> "Not listening: open Phone settings."
-            !on -> "Not listening yet, so the pet has nothing to eat."
-            ListenService.wifiOn -> "Listening"
-            ListenService.wifiHeldBack -> "Listening for Bluetooth only, since the phone restarted"
-            else -> "Listening for Bluetooth only"
-        }
     }
 }

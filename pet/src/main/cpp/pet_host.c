@@ -24,52 +24,40 @@
 
 #include "lvgl.h"
 #include "pet_app.h"
-#include "pet_pages.h"      /* from the shared app's own src folder: which page is open */
 #include "pet_sense.h"
 #include "pet_sound.h"
+#include "pet_ui.h"
 
-/* The watch's screen. The shared app is laid out for this size (or 480x480), and no other. */
-#define SCREEN_W 410
-#define SCREEN_H 502
+/*
+ * The shared app draws the pet's square and nothing else (pet_only). Every
+ * screen around it is the phone's own, in Kotlin, reading the pet through
+ * pet_ui.h. The square is drawn at the size the phone asks for at start-up,
+ * so the pet is as smooth as the phone's own text.
+ */
+#define SIZE_MIN 200
+#define SIZE_MAX 1440
 
 #define JNI(ret, name) JNIEXPORT ret JNICALL Java_com_lowpoplabs_baandwidthfarms_pet_PetNative_##name
 
 /* ---- Screen ------------------------------------------------------------ */
 
-/* What LVGL has drawn: the whole picture, always. LVGL refuses memory that is not lined up. */
-static _Alignas(64) uint16_t s_frame[SCREEN_W * SCREEN_H];
+/* What LVGL has drawn: the whole square, always. LVGL refuses memory that is not lined up to 64. */
+static uint16_t *s_frame;
+static int s_size;                              /* the side of the square, in pixels */
 static ANativeWindow *s_window;                 /* where it is shown; NULL while the app is out of sight */
 static pthread_mutex_t s_window_lock = PTHREAD_MUTEX_INITIALIZER;
 
-/*
- * How many of the phone's pixels each of the picture's is shown as, each
- * way. A whole number: the picture is enlarged here by repeating pixels, so
- * every edge stays sharp. Letting the phone stretch it to an in-between size
- * smooths it, and that reads as blur beside the phone's own text.
- */
-#define SCALE_MAX 4
-static int s_scale = 1;
-
-/* Copies the picture to the phone's screen, enlarged. */
+/* Copies the picture to the phone's screen, pixel for pixel. */
 static void present(void)
 {
     pthread_mutex_lock(&s_window_lock);
     ANativeWindow_Buffer out;
-    if (s_window && ANativeWindow_lock(s_window, &out, NULL) == 0) {
-        static uint16_t wide[SCREEN_W * SCALE_MAX];
-        const int k = s_scale;
-        int cols = out.width < SCREEN_W * k ? out.width : SCREEN_W * k;
-        for (int y = 0; y < SCREEN_H; y++) {
-            const uint16_t *src = &s_frame[y * SCREEN_W];
-            for (int x = 0; x < SCREEN_W; x++) {
-                for (int i = 0; i < k; i++) {
-                    wide[x * k + i] = src[x];
-                }
-            }
-            for (int i = 0; i < k && y * k + i < out.height; i++) {
-                memcpy((uint16_t *)out.bits + (size_t)(y * k + i) * out.stride, wide,
-                       (size_t)cols * sizeof(uint16_t));
-            }
+    if (s_frame && s_window && ANativeWindow_lock(s_window, &out, NULL) == 0) {
+        int cols = out.width < s_size ? out.width : s_size;
+        int rows = out.height < s_size ? out.height : s_size;
+        for (int y = 0; y < rows; y++) {
+            memcpy((uint16_t *)out.bits + (size_t)y * out.stride, &s_frame[y * s_size],
+                   (size_t)cols * sizeof(uint16_t));
         }
         ANativeWindow_unlockAndPost(s_window);
     }
@@ -191,6 +179,44 @@ static void host_play(const pet_sound_t *sound)
 
 static char s_version[48];
 
+/*
+ * What the app would have shown on a screen of its own. It is called from
+ * inside the app, so nothing is done here but note it down; Kotlin asks
+ * (takeNotices) after each call into the app.
+ *
+ * The line under the pet may hold the name of what was just eaten. It is
+ * held here only while it is on screen, wiped when its few seconds are up,
+ * and not held at all while the app is out of sight.
+ */
+#define NOTICE_CHANGED 1
+#define NOTICE_LINE    2
+static int s_notices;
+static char s_line[128];
+static bool s_line_find;        /* a find, in the find colour; otherwise news */
+static bool s_visible;
+
+static void host_notice(pet_notice_t what, const char *text)
+{
+    switch (what) {
+    case PET_NOTICE_FIND:
+    case PET_NOTICE_NEWS:
+        memset(s_line, 0, sizeof(s_line));
+        if (s_visible && text) {
+            snprintf(s_line, sizeof(s_line), "%s", text);
+        }
+        s_line_find = what == PET_NOTICE_FIND;
+        s_notices |= NOTICE_LINE;
+        break;
+    case PET_NOTICE_LINE_GONE:
+        memset(s_line, 0, sizeof(s_line));
+        s_notices |= NOTICE_LINE;
+        break;
+    case PET_NOTICE_CHANGED:
+        s_notices |= NOTICE_CHANGED;
+        break;
+    }
+}
+
 static pet_hal_t s_hal = {
     .battery_percent = host_battery,
     .usb_powered = host_usb,
@@ -209,6 +235,8 @@ static pet_hal_t s_hal = {
                      "time, the kind of food, its value and the signal strength. No names and "
                      "no addresses. Save or delete it from Phone settings.",
     .version = s_version,
+    .pet_only = true,
+    .notice = host_notice,
     /*
      * Left out on purpose: the phone's clock is right, there is no card, and
      * the phone has its own brightness, so those settings rows do not show.
@@ -281,8 +309,11 @@ JNI(jstring, sharedVersion)(JNIEnv *env, jobject self)
     return (*env)->NewStringUTF(env, SHARED_VERSION);
 }
 
-/* Starts LVGL and the pet. dir is where it may keep its two small files. */
-JNI(void, start)(JNIEnv *env, jobject self, jstring dir, jstring version, jboolean demo)
+/*
+ * Starts LVGL and the pet. dir is where it may keep its small files; size is
+ * the side of the pet's square in the phone's pixels, fixed from here on.
+ */
+JNI(void, start)(JNIEnv *env, jobject self, jstring dir, jstring version, jint size, jboolean demo)
 {
     LV_UNUSED(self);
     if (s_started) {
@@ -301,8 +332,16 @@ JNI(void, start)(JNIEnv *env, jobject self, jstring dir, jstring version, jboole
     lv_log_register_print_cb(log_cb);
     lv_tick_set_cb(tick_cb);
 
-    lv_display_t *disp = lv_display_create(SCREEN_W, SCREEN_H);
-    lv_display_set_buffers(disp, s_frame, NULL, sizeof(s_frame), LV_DISPLAY_RENDER_MODE_DIRECT);
+    s_size = size < SIZE_MIN ? SIZE_MIN : (size > SIZE_MAX ? SIZE_MAX : size);
+    size_t bytes = (size_t)s_size * s_size * sizeof(uint16_t);
+    bytes = (bytes + 63) & ~(size_t)63;
+    uint16_t *frame = aligned_alloc(64, bytes);
+    memset(frame, 0, bytes);
+    s_frame = frame;
+    s_hal.pet_size = s_size;
+
+    lv_display_t *disp = lv_display_create(s_size, s_size);
+    lv_display_set_buffers(disp, s_frame, NULL, (uint32_t)bytes, LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(disp, flush_cb);
 
     lv_indev_t *finger = lv_indev_create();
@@ -359,29 +398,18 @@ JNI(void, shown)(JNIEnv *env, jobject self, jboolean visible)
     if (!s_started) {
         return;
     }
+    s_visible = visible;
     if (!visible) {
         pet_app_save_now();
+        if (s_line[0]) {
+            memset(s_line, 0, sizeof(s_line));
+            s_notices |= NOTICE_LINE;
+        }
     }
     /* The side button turns a lit screen off and a dark one on: press it when the two disagree. */
     if (pet_app_screen_dark() == (bool)visible) {
         pet_app_button();
     }
-}
-
-/*
- * The phone's back gesture. If one of the pet's pages is open it goes back
- * to the pet and this returns true; on the home screen it returns false and
- * the phone does what it usually does.
- */
-JNI(jboolean, back)(JNIEnv *env, jobject self)
-{
-    LV_UNUSED(env);
-    LV_UNUSED(self);
-    if (!s_started || pet_pages_current() == PAGE_HOME) {
-        return false;
-    }
-    pet_pages_open(PAGE_HOME);
-    return true;
 }
 
 JNI(void, saveNow)(JNIEnv *env, jobject self)
@@ -434,7 +462,7 @@ JNI(jshortArray, takeSound)(JNIEnv *env, jobject self)
     return out;
 }
 
-/* A finger on the picture, in the picture's own 410x502 points. Called from the screen's thread. */
+/* A finger on the pet's square, in its own pixels. Called from the screen's thread. */
 JNI(void, touch)(JNIEnv *env, jobject self, jint x, jint y, jboolean down)
 {
     LV_UNUSED(env);
@@ -445,36 +473,119 @@ JNI(void, touch)(JNIEnv *env, jobject self, jint x, jint y, jboolean down)
 }
 
 /* The place on the phone's screen to show the picture, or null when it has gone. Called from the screen's thread. */
-JNI(void, setSurface)(JNIEnv *env, jobject self, jobject surface, jint scale)
+JNI(void, setSurface)(JNIEnv *env, jobject self, jobject surface)
 {
     LV_UNUSED(self);
     pthread_mutex_lock(&s_window_lock);
-    s_scale = scale < 1 ? 1 : (scale > SCALE_MAX ? SCALE_MAX : scale);
     if (s_window) {
         ANativeWindow_release(s_window);
         s_window = NULL;
     }
     if (surface) {
         s_window = ANativeWindow_fromSurface(env, surface);
-        if (s_window) {
-            ANativeWindow_setBuffersGeometry(s_window, SCREEN_W * s_scale, SCREEN_H * s_scale,
-                                             WINDOW_FORMAT_RGB_565);
+        if (s_window && s_size) {
+            ANativeWindow_setBuffersGeometry(s_window, s_size, s_size, WINDOW_FORMAT_RGB_565);
         }
     }
     pthread_mutex_unlock(&s_window_lock);
     present();      /* the picture as it stands, at once: LVGL only redraws what changes */
 }
 
-JNI(jint, screenWidth)(JNIEnv *env, jobject self)
+/* The side of the pet's square in pixels; 0 before the pet has started. */
+JNI(jint, size)(JNIEnv *env, jobject self)
 {
     LV_UNUSED(env);
     LV_UNUSED(self);
-    return SCREEN_W;
+    return s_size;
 }
 
-JNI(jint, screenHeight)(JNIEnv *env, jobject self)
+/* ---- What the phone's own screens read ------------------------------------- */
+
+/* What has happened since this was last asked: NOTICE_CHANGED and NOTICE_LINE bits. */
+JNI(jint, takeNotices)(JNIEnv *env, jobject self)
 {
     LV_UNUSED(env);
     LV_UNUSED(self);
-    return SCREEN_H;
+    int bits = s_notices;
+    s_notices = 0;
+    return bits;
+}
+
+/*
+ * The line under the pet as it stands, or null when there is none. Its first
+ * letter says what it is: 'f' a find, 'n' news. It may hold a name: show it
+ * and keep it nowhere.
+ */
+JNI(jstring, line)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    if (!s_line[0]) {
+        return NULL;
+    }
+    char out[sizeof(s_line) + 1];
+    snprintf(out, sizeof(out), "%c%s", s_line_find ? 'f' : 'n', s_line);
+    return (*env)->NewStringUTF(env, out);
+}
+
+static void put(JNIEnv *env, jobjectArray list, int i, const char *text)
+{
+    jstring s = (*env)->NewStringUTF(env, text);
+    (*env)->SetObjectArrayElement(env, list, i, s);
+    (*env)->DeleteLocalRef(env, s);
+}
+
+/*
+ * The Pet tab, read in one go. Words: 0 the pet's name ("" if it has none),
+ * 1 its stage, 2 how far through the stage, 3 its mood, 4 what the bell is
+ * about ("" for no bell), 5 where it is, 6 today's journal entry, 7 today's
+ * counts ("" before the first meal). Numbers: 0 stomach, 1 a full stomach,
+ * then 1 where the watch draws a line as something to notice: 2 the mood,
+ * 3 the bell, 4 where it is.
+ */
+#define HOME_WORDS 8
+#define HOME_NUMBERS 5
+
+JNI(jobjectArray, home)(JNIEnv *env, jobject self, jfloatArray numbers)
+{
+    LV_UNUSED(self);
+    if (!s_started) {
+        return NULL;
+    }
+    jobjectArray words = (*env)->NewObjectArray(env, HOME_WORDS, (*env)->FindClass(env, "java/lang/String"), NULL);
+    if (!words) {
+        return NULL;
+    }
+    const pet_t *pet = pet_app_pet();
+    char buf[200];
+    jfloat n[HOME_NUMBERS] = {pet->stomach, pet->tune.stomach_max};
+
+    put(env, words, 0, pet->name);
+    pet_app_line(PET_LINE_STAGE, buf, sizeof(buf));
+    put(env, words, 1, buf);
+    pet_app_line(PET_LINE_GROWTH_DAYS, buf, sizeof(buf));
+    put(env, words, 2, buf);
+    n[2] = pet_app_line(PET_LINE_MOOD, buf, sizeof(buf));
+    put(env, words, 3, buf);
+    n[3] = pet_app_line(PET_LINE_BELL, buf, sizeof(buf));
+    put(env, words, 4, buf);
+    n[4] = pet_app_line(PET_LINE_HERE, buf, sizeof(buf));
+    put(env, words, 5, buf);
+
+    const pet_day_t *today = pet_app_day(pet->day);
+    buf[0] = '\0';
+    if (today) {
+        pet_journal_entry(pet, today, true, buf, sizeof(buf));
+    }
+    put(env, words, 6, buf);
+    buf[0] = '\0';
+    if (today && today->foods > 0) {
+        /* The journal page's own line (journal_day() in the shared pet_pages.c). */
+        snprintf(buf, sizeof(buf), "eaten %d    meals %d    kinds %d", today->foods, today->meals, today->types);
+    }
+    put(env, words, 7, buf);
+
+    if (numbers && (*env)->GetArrayLength(env, numbers) >= HOME_NUMBERS) {
+        (*env)->SetFloatArrayRegion(env, numbers, 0, HOME_NUMBERS, n);
+    }
+    return words;
 }

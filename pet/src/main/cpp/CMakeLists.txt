@@ -45,8 +45,6 @@ FetchContent_MakeAvailable(lvgl)
 add_subdirectory(${SHARED}/app ${CMAKE_BINARY_DIR}/app)
 
 add_library(pet SHARED pet_host.c pet_sense.c)
-# app/src as well as app/include: the host asks which page is open (pet_pages.h), for the back gesture.
-target_include_directories(pet PRIVATE ${SHARED}/app/src)
 target_compile_definitions(pet PRIVATE SHARED_VERSION="${SHARED_VERSION}")
 target_link_libraries(pet PRIVATE pet_app lvgl android log m)
 

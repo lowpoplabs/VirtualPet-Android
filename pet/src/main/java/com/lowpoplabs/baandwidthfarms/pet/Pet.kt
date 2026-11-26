@@ -34,13 +34,24 @@ object Pet {
     /** The version of the watch project's shared code this was built with, such as "0.4.8". */
     val sharedVersion: String get() = PetNative.sharedVersion()
 
-    /** The picture's size in its own points: the watch's screen. */
-    val screenWidth: Int get() = PetNative.screenWidth()
-    val screenHeight: Int get() = PetNative.screenHeight()
+    /**
+     * The side of the pet's square, in the phone's pixels. The shared code
+     * draws the pet at exactly this size, so it is chosen once, from the
+     * screen, before the pet starts: as wide as the screen, but no more than
+     * two fifths of its height, which leaves room for the words under it.
+     */
+    @Volatile var size = 0
+        private set
 
     /** Wakes the saved pet, or starts a new egg. Safe to call again. demo feeds it made-up food. */
     fun start(context: Context, version: String, demo: Boolean) {
         val c = context.applicationContext
+        if (size == 0) {
+            val m = c.resources.displayMetrics
+            val wide = minOf(m.widthPixels, m.heightPixels)
+            val tall = maxOf(m.widthPixels, m.heightPixels)
+            size = minOf(wide, tall * 2 / 5)
+        }
         handler.post {
             if (started) {
                 return@post
@@ -48,7 +59,7 @@ object Pet {
             started = true
             app = c
             readPower()
-            PetNative.start(c.filesDir.absolutePath, version, demo)
+            PetNative.start(c.filesDir.absolutePath, version, size, demo)
             // Until something is on screen, it is the watch with its screen dark.
             PetNative.shown(visible)
             loop.run()
@@ -68,14 +79,66 @@ object Pet {
         }
     }
 
-    /**
-     * The back gesture. Closes whichever of the pet's pages is open; tells
-     * the caller, on the main thread, whether there was one.
-     */
-    fun back(then: (Boolean) -> Unit) {
+    /** What the phone's screens are told, on the main thread, while one of them is watching. */
+    interface Watcher {
+        /** Something the screens show has changed: read again. */
+        fun changed()
+
+        /**
+         * The line under the pet: what it just ate, or news of it. null when
+         * its few seconds are up. It may hold the name of what was eaten:
+         * show it, and keep it nowhere.
+         */
+        fun line(text: String?, find: Boolean)
+    }
+
+    @Volatile private var watcher: Watcher? = null
+
+    /** One screen at a time watches the pet; null when it stops. */
+    fun watch(w: Watcher?) {
+        watcher = w
+    }
+
+    private fun tellNotices() {
+        val bits = PetNative.takeNotices()
+        if (bits == 0) {
+            return
+        }
+        val w = watcher ?: return
+        if (bits and 2 != 0) {
+            val line = PetNative.line()
+            main.post { w.line(line?.substring(1), line?.startsWith("f") == true) }
+        }
+        if (bits and 1 != 0) {
+            main.post { w.changed() }
+        }
+    }
+
+    /** The Pet tab's words and numbers, as the shared code gives them. */
+    class Home(private val words: Array<String>, private val numbers: FloatArray) {
+        val name get() = words[0]
+        val stage get() = words[1]
+        val growth get() = words[2]
+        val mood get() = words[3]
+        val bell get() = words[4]
+        val here get() = words[5]
+        val journal get() = words[6]
+        val counts get() = words[7]
+        val stomach get() = numbers[0]
+        val stomachFull get() = numbers[1]
+        val moodNoticed get() = numbers[2] != 0f
+        val hereNoticed get() = numbers[4] != 0f
+    }
+
+    /** Reads the Pet tab, and hands it back on the main thread. Nothing if the pet has not started. */
+    fun home(then: (Home) -> Unit) {
         handler.post {
-            val closed = started && PetNative.back()
-            main.post { then(closed) }
+            if (!started) {
+                return@post
+            }
+            val numbers = FloatArray(5)
+            val words = PetNative.home(numbers) ?: return@post
+            main.post { then(Home(words, numbers)) }
         }
     }
 
@@ -192,7 +255,7 @@ object Pet {
 
     internal fun touch(x: Int, y: Int, down: Boolean) = PetNative.touch(x, y, down)
 
-    internal fun setSurface(surface: android.view.Surface?, scale: Int) = PetNative.setSurface(surface, scale)
+    internal fun setSurface(surface: android.view.Surface?) = PetNative.setSurface(surface)
 
     private val loop = object : Runnable {
         override fun run() {
@@ -206,6 +269,7 @@ object Pet {
             while (true) {
                 play(PetNative.takeSound() ?: break)
             }
+            tellNotices()
             // In sight, as smooth as the screen. Out of sight nothing is drawn and the pet only needs its clock moved on.
             handler.postDelayed(this, if (visible) wait.coerceIn(5, 16).toLong() else 500L)
         }

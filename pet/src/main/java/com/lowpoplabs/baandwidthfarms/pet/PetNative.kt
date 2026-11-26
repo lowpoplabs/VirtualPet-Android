@@ -13,16 +13,15 @@ internal object PetNative {
     }
 
     external fun sharedVersion(): String
-    external fun start(dir: String, version: String, demo: Boolean)
+    external fun start(dir: String, version: String, size: Int, demo: Boolean)
     external fun tick(): Int
     external fun setPower(percent: Int, charging: Boolean)
     external fun shown(visible: Boolean)
-    external fun back(): Boolean
     external fun saveNow()
     external fun describe(): String
     external fun takeSound(): ShortArray?
     external fun touch(x: Int, y: Int, down: Boolean)
-    external fun setSurface(surface: Surface?, scale: Int)
+    external fun setSurface(surface: Surface?)
     external fun wifiBegin()
     external fun wifiNetwork(bssid: ByteArray, ssid: String, sec: Int, rssi: Int, mhz: Int)
     external fun motionSensor(present: Boolean)
@@ -34,6 +33,8 @@ internal object PetNative {
         address: ByteArray, name: String, company: Int, payload: ByteArray?, appearance: Int,
         uuids: IntArray, svcUuid: Int, svcByte: Int, rssi: Int
     )
-    external fun screenWidth(): Int
-    external fun screenHeight(): Int
+    external fun size(): Int
+    external fun takeNotices(): Int
+    external fun line(): String?
+    external fun home(numbers: FloatArray): Array<String>?
 }
