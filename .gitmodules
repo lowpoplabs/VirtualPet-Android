@@ -1,0 +1,3 @@
+[submodule "VirtualPet"]
+	path = VirtualPet
+	url = https://github.com/lowpoplabs/VirtualPet.git
