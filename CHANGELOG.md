@@ -22,7 +22,8 @@ Shared pet code: 0.4.14.
     grown, and the recent finds.
   - **Journal:** today and the week before it.
   - **Finds:** the food-dex, the badges, the places (each can be named) and the farm,
-    where a pet that has lived a full life is retired.
+    where a pet that has lived a full life is retired and each retired pet has its
+    small picture, as on the watch.
   - **More:** the pet's settings, starting over, and the way to the phone's settings.
 - **Listening in the background** for Bluetooth and Wi-Fi, with the screen off and while the
   phone sleeps. It only listens: it never connects to, pairs with or answers anything.
@@ -39,14 +40,13 @@ Shared pet code: 0.4.14.
   ride and "Off the grid" asks that it was carried, as on the watch.
 - **Dev log**, one of the pet's settings and off unless turned on: a meal log in the watch's
   format (time, kind of food, value, signal strength; no names, no addresses), which can be
-  saved to Downloads or deleted from the Phone settings page.
+  saved to Downloads or deleted from the Phone settings page. While it is on, More also
+  offers a preview of every stage and form, as the watch does.
 - **Phone settings**, a page of the phone's own: the listen switch, Wi-Fi after a restart,
   the meal log, and what the app keeps.
 
 ### Known limits
 - Tried on one phone, a Galaxy S22+ with Android 16. A whole night asleep, and being
   carried or driven about, have not been watched yet.
-- The farm lists retired pets in words; the watch also draws a small picture of each.
-- The Dev log's preview of every form is not there.
 - Networks on 5 and 6 GHz are eaten as well as 2.4 GHz, which the watch cannot hear, so a
   phone pet's diet may lean further toward Wi-Fi than a watch pet's.

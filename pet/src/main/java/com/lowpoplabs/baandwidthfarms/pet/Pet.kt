@@ -169,7 +169,8 @@ object Pet {
         val generation get() = words[2]
         val speedFixed get() = words[3] == "1"
         val devLogAbout get() = words[4]
-        val settings: List<Setting> = (5 until words.size - 2 step 3)
+        val devLogOn get() = words[5] == "1"
+        val settings: List<Setting> = (6 until words.size - 2 step 3)
             .filter { words[it].isNotEmpty() }
             .map { Setting(words[it].toInt(), words[it + 1], words[it + 2]) }
     }
@@ -301,8 +302,11 @@ object Pet {
 
     fun places(then: (Places) -> Unit) = read({ PetNative.places() }) { then(Places(it)) }
 
-    /** A retired pet: its name, its form and generation, and its life. */
-    class Resident(val name: String, val form: String, val life: String)
+    /** One piece of a small picture: a box with rounded corners, in a square of Farm.iconSize. */
+    class IconPart(val x: Float, val y: Float, val w: Float, val h: Float, val radius: Float, val color: Int)
+
+    /** A retired pet: its name, its form and generation, its life, and its picture, pieces to be drawn in order. */
+    class Resident(val name: String, val form: String, val life: String, val picture: List<IconPart>)
 
     /** The farm, as the shared code gives it: the newest resident first. */
     class Farm(words: Array<String>) {
@@ -310,7 +314,17 @@ object Pet {
         val canRetire = words[1] == "1"
         val petName = words[2]
         val movedOn = words[3]
-        val residents = (4 until words.size - 2 step 3).map { Resident(words[it], words[it + 1], words[it + 2]) }
+        val residents = (4 until words.size - 3 step 4).map {
+            Resident(words[it], words[it + 1], words[it + 2], picture(words[it + 3]))
+        }
+        /** The side of the square the pictures' numbers are given in. */
+        val iconSize = PetNative.iconSize()
+
+        private fun picture(list: String) = list.split(';').mapNotNull { piece ->
+            val n = piece.split(',').mapNotNull { it.toLongOrNull() }
+            if (n.size != 6) null
+            else IconPart(n[0].toFloat(), n[1].toFloat(), n[2].toFloat(), n[3].toFloat(), n[4].toFloat(), opaque(n[5].toInt()))
+        }
     }
 
     fun farm(then: (Farm) -> Unit) = read({ PetNative.farm() }) { then(Farm(it)) }
@@ -344,6 +358,12 @@ object Pet {
 
     /** Chooses its favourite food: a number from Card.favourites. */
     fun setFavourite(favourite: Int) = act { PetNative.setFavourite(favourite) }
+
+    /**
+     * Shows every stage and form in the pet's square, one at a tap. Only
+     * while Dev log is on: the forms are meant to be a surprise.
+     */
+    fun preview() = act { PetNative.preview() }
 
     /** Names a habitat (Habitat.id). "" takes its name away. */
     fun namePlace(habitat: Int, name: String) = act { PetNative.namePlace(habitat, name) }

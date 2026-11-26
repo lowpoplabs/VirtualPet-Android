@@ -1,6 +1,10 @@
 package com.lowpoplabs.baandwidthfarms
 
 import android.app.Activity
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -21,8 +25,8 @@ import com.lowpoplabs.baandwidthfarms.pet.Pet
  * paragraphs are copied from the watch's pages (build_badges, build_places,
  * build_farm and build_retire in the shared pet_pages.c).
  *
- * The watch draws a small picture of each retired pet. The phone lists them
- * in words: the shared code draws only the living pet here.
+ * Each retired pet has the watch's small picture of it, drawn here from the
+ * shared code's own list of pieces.
  */
 class FindsTab(private val activity: Activity, private val showPet: () -> Unit) : Pet.Watcher {
 
@@ -237,19 +241,26 @@ class FindsTab(private val activity: Activity, private val showPet: () -> Unit) 
         } else {
             for (r in f.residents) {
                 body.addView(ui.panel().apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
                     layoutParams = ui.wide().apply { topMargin = dp(10) }
-                    addView(ui.text(17f, Look.ACCENT).apply {
-                        text = r.name
-                        typeface = Typeface.DEFAULT_BOLD
-                    })
-                    addView(ui.text(15f, Look.TEXT).apply {
-                        text = r.form
-                        setPadding(0, dp(2), 0, 0)
-                    })
-                    addView(ui.text(13f, Look.DIM).apply {
-                        text = r.life
-                        setPadding(0, dp(2), 0, 0)
-                    })
+                    addView(FarmPicture(activity, r.picture, f.iconSize), LinearLayout.LayoutParams(dp(64), dp(64)))
+                    addView(LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(14), 0, 0, 0)
+                        addView(ui.text(17f, Look.ACCENT).apply {
+                            text = r.name
+                            typeface = Typeface.DEFAULT_BOLD
+                        })
+                        addView(ui.text(15f, Look.TEXT).apply {
+                            text = r.form
+                            setPadding(0, dp(2), 0, 0)
+                        })
+                        addView(ui.text(13f, Look.DIM).apply {
+                            text = r.life
+                            setPadding(0, dp(2), 0, 0)
+                        })
+                    }, LinearLayout.LayoutParams(0, ui.wrap, 1f))
                 })
             }
             if (f.movedOn.isNotEmpty()) {
@@ -300,7 +311,34 @@ class FindsTab(private val activity: Activity, private val showPet: () -> Unit) 
         minimumHeight = dp(size)
     }
 
+    /*
+     * A retired pet's small picture, as the watch's farm shows it: the shared
+     * code's list of rounded boxes (pet_farm_icon), drawn in order at this
+     * view's size on the watch's field colour, and cut off at its square,
+     * since a tail or a mane may run a little past the edge.
+     */
+    private class FarmPicture(context: Context, private val parts: List<Pet.IconPart>, private val square: Int) :
+        View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val edge = Path()
+
+        override fun onDraw(canvas: Canvas) {
+            val k = width.toFloat() / square.coerceAtLeast(1)
+            edge.reset()
+            edge.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 6 * k, 6 * k, Path.Direction.CW)
+            canvas.clipPath(edge)
+            canvas.drawColor(FIELD)
+            for (p in parts) {
+                paint.color = p.color
+                canvas.drawRoundRect(p.x * k, p.y * k, (p.x + p.w) * k, (p.y + p.h) * k, p.radius * k, p.radius * k, paint)
+            }
+        }
+    }
+
     private companion object {
+        /* The farm's field, behind each picture (FARM_FIELD in the shared pet_pages.c). */
+        const val FIELD = 0xFF14241A.toInt()
+
         /* A place badge's mark: none, bronze, silver, gold (TIER_COLOR in the shared pet_pages.c). */
         val TIER = intArrayOf(Look.PRESS, 0xFFCD7F32.toInt(), 0xFFC8CCD4.toInt(), 0xFFFFD54A.toInt())
     }

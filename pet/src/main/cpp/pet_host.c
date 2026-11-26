@@ -627,11 +627,11 @@ static void word_int(words_t *w, long value)
 /*
  * The More tab. Words: 0 the pet's name, 1 its stage, 2 its generation,
  * 3 "1" when the life speed is fixed by a settings file, 4 the paragraph
- * about the dev log; then three for each setting the shared code lists on
+ * about the dev log, 5 "1" while the dev log is on; then three for each setting the shared code lists on
  * this phone, in its order: the setting's number (to hand back to
  * settingStep), its name, and what it is set to. Unused places are "".
  */
-#define MORE_FIXED 5
+#define MORE_FIXED 6
 
 JNI(jobjectArray, more)(JNIEnv *env, jobject self)
 {
@@ -646,6 +646,7 @@ JNI(jobjectArray, more)(JNIEnv *env, jobject self)
     word_int(&w, pet->generation);
     word(&w, pet_app_settings()->speed_fixed ? "1" : "0");
     word(&w, s_hal.dev_log_about);
+    word(&w, pet_app_settings()->dev_log ? "1" : "0");
     for (int i = 0; i < SET_COUNT; i++) {
         if (!pet_app_setting_shown((pet_setting_id_t)i)) {
             continue;
@@ -892,15 +893,18 @@ JNI(jobjectArray, places)(JNIEnv *env, jobject self)
  * The farm (build_farm() in the shared pet_pages.c). Words: 0 the retiring
  * line (the watch's button when the pet can retire, otherwise why not yet),
  * 1 "1" when it can, 2 the pet's name, 3 how many earlier pets have moved
- * on, as a sentence ("" for none); then three lines for each resident,
- * the newest first: its name, its form and generation, and its life.
+ * on, as a sentence ("" for none); then four words for each resident,
+ * the newest first: its name, its form and generation, its life, and its
+ * picture. The picture is the shared code's list of pieces (pet_farm_icon),
+ * each "x,y,w,h,radius,colour" in a square of PET_ICON_SIZE, with ";"
+ * between them, to be drawn in order.
  */
 JNI(jobjectArray, farm)(JNIEnv *env, jobject self)
 {
     LV_UNUSED(self);
     const pet_t *pet = s_started ? pet_app_pet() : NULL;
     words_t w;
-    if (!pet || !words_begin(&w, env, 4 + 3 * pet->farm.count)) {
+    if (!pet || !words_begin(&w, env, 4 + 4 * pet->farm.count)) {
         return NULL;
     }
     char buf[96] = "";
@@ -918,8 +922,38 @@ JNI(jobjectArray, farm)(JNIEnv *env, jobject self)
             pet_app_resident_text(i, line, buf, sizeof(buf));
             word(&w, buf);
         }
+        pet_icon_part_t part[PET_ICON_PARTS_MAX];
+        int parts = pet_farm_icon((pet_form_t)pet->farm.resident[i].form, part, PET_ICON_PARTS_MAX);
+        char icon[PET_ICON_PARTS_MAX * 32] = "";
+        size_t used = 0;
+        for (int k = 0; k < parts && k < PET_ICON_PARTS_MAX && used < sizeof(icon); k++) {
+            used += (size_t)snprintf(icon + used, sizeof(icon) - used, "%s%d,%d,%d,%d,%d,%u", k ? ";" : "",
+                                     part[k].x, part[k].y, part[k].w, part[k].h, part[k].radius,
+                                     (unsigned)part[k].color);
+        }
+        word(&w, icon);
     }
     return w.list;
+}
+
+/* The side of the square a farm picture's numbers are given in. */
+JNI(jint, iconSize)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    return PET_ICON_SIZE;
+}
+
+/*
+ * Starts the preview of every form: the pet's square shows each in turn, a
+ * tap moving on. The shared code refuses it, and this returns false, unless
+ * the dev log is on, since the forms are meant to be a surprise.
+ */
+JNI(jboolean, preview)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    return s_started && pet_app_preview();
 }
 
 /* Names a habitat; "" takes the name away. The shared code cuts it to what it keeps. */

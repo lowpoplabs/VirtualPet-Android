@@ -132,7 +132,10 @@ The file has the watch's columns, so the watch project's tools read it:
 ```
 
 Two buttons appear on the "Phone settings" page while there is a log: one
-copies it to the phone's Downloads folder, the other deletes it.
+copies it to the phone's Downloads folder, the other deletes it. While Dev
+log is on, the More tab also has "Preview every form", which shows each stage
+and form in the pet's square, a tap moving on, as holding the "Settings"
+title does on the watch.
 
 ## How it fits together
 

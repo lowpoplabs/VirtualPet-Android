@@ -33,6 +33,16 @@ class MoreTab(
     private var listed = emptyList<Int>()
     private val aboutSpeed = ui.para()
     private val aboutLog = ui.para()
+    // Only while Dev log is on, as the watch only answers a hold on its Settings title then.
+    private val preview = ui.button("Preview every form") {
+        // To the pet first, so that its tab is watching when the first form is announced.
+        showPet()
+        Pet.preview()
+    }
+    private val aboutPreview = ui.para().apply {
+        text = "Shows each stage and form in the pet's square. Tap the pet to move on. " +
+            "Only the picture changes; the pet itself is untouched."
+    }
     private val status = ui.text(15f, Look.TEXT)
     private var petName = ""
 
@@ -50,6 +60,8 @@ class MoreTab(
         })
         addView(aboutSpeed)
         addView(aboutLog)
+        addView(preview, ui.wide().apply { topMargin = dp(12) })
+        addView(aboutPreview)
         addView(ui.button("Start over...") { askStartOver() }, ui.wide().apply { topMargin = dp(16) })
 
         addView(ui.heading("The phone"))
@@ -91,6 +103,8 @@ class MoreTab(
                 "Changing it keeps the pet's age."
         }
         aboutLog.text = m.devLogAbout
+        preview.visibility = if (m.devLogOn) View.VISIBLE else View.GONE
+        aboutPreview.visibility = preview.visibility
     }
 
     /* A setting can only be stepped, as on the watch: each step is applied and makes its sound. */

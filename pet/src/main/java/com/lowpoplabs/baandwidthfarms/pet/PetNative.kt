@@ -47,6 +47,8 @@ internal object PetNative {
     external fun badges(): Array<String>?
     external fun places(): Array<String>?
     external fun farm(): Array<String>?
+    external fun iconSize(): Int
+    external fun preview(): Boolean
     external fun namePlace(habitat: Int, name: String): Boolean
     external fun settingStep(id: Int, dir: Int)
     external fun rename(name: String)

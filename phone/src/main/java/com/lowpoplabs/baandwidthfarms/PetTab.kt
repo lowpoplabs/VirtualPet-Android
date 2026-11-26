@@ -171,7 +171,28 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
         }
     }
 
+    /*
+     * During the preview of every form the shared code says which one is
+     * showing ("preview 3 of 11: ..."), and takes the line away after its
+     * usual few seconds though the form is still there. So that line is kept
+     * until the next one, "preview over", or a minute, when the preview ends
+     * by itself without a word.
+     */
+    private var previewing = false
+    private val previewOver = Runnable {
+        previewing = false
+        line.text = ""
+    }
+
     override fun line(text: String?, find: Boolean) {
+        if (text == null && previewing && !onCard) {
+            return
+        }
+        line.removeCallbacks(previewOver)
+        previewing = text != null && !find && text.startsWith("preview ") && text != "preview over"
+        if (previewing) {
+            line.postDelayed(previewOver, 61_000)
+        }
         // Only beside the pet: the line may hold a name, and the card has no place for it.
         line.text = if (onCard) "" else text ?: ""
         line.setTextColor(if (find) Look.FIND else Look.ACCENT)
