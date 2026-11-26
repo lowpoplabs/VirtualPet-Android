@@ -1,6 +1,7 @@
 package com.lowpoplabs.baandwidthfarms
 
 import android.app.Activity
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -29,6 +30,9 @@ class FindsTab(private val activity: Activity, private val showPet: () -> Unit) 
     private fun dp(n: Int) = ui.dp(n)
 
     private val pages = listOf("Food-dex", "Badges", "Places", "Farm")
+    private val icons = listOf(
+        R.drawable.finds_dex, R.drawable.finds_badges, R.drawable.finds_places, R.drawable.finds_farm
+    )
     private val chips = ArrayList<TextView>()
     private var page = 0
     private val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -45,10 +49,15 @@ class FindsTab(private val activity: Activity, private val showPet: () -> Unit) 
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(12), 0, dp(12), dp(4))
             for ((i, title) in pages.withIndex()) {
-                val chip = ui.text(14f, Look.TEXT).apply {
+                val chip = ui.text(13f, Look.TEXT).apply {
                     text = title
                     gravity = Gravity.CENTER
-                    setPadding(0, dp(9), 0, dp(9))
+                    setPadding(0, dp(8), 0, dp(8))
+                    val side = dp(22)
+                    setCompoundDrawables(
+                        null, activity.getDrawable(icons[i])?.mutate()?.apply { setBounds(0, 0, side, side) }, null, null
+                    )
+                    compoundDrawablePadding = dp(3)
                     setOnClickListener { open(i) }
                 }
                 chips.add(chip)
@@ -69,7 +78,9 @@ class FindsTab(private val activity: Activity, private val showPet: () -> Unit) 
         page = which
         for ((i, chip) in chips.withIndex()) {
             chip.background = ui.round(if (i == which) Look.PRESS else Look.PANEL)
-            chip.setTextColor(if (i == which) Look.ACCENT else Look.DIM)
+            val color = if (i == which) Look.ACCENT else Look.DIM
+            chip.setTextColor(color)
+            chip.compoundDrawableTintList = ColorStateList.valueOf(color)
         }
         body.removeAllViews()
         scroller.scrollTo(0, 0)
