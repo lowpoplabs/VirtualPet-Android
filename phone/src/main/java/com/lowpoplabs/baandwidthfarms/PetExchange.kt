@@ -22,7 +22,10 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
@@ -45,11 +48,23 @@ import java.util.UUID
  * (Pet.Link, pet_link.h in the watch project): the same exchange the watch
  * and its simulator run, which never lets a pet be lost if the link drops.
  *
- * Who may call. The link must be paired with a six-digit code before a
- * byte of the exchange passes: the watch shows the code and Android asks
- * for it here; between two phones Android shows the same number on both and
- * asks each to agree. The waiting side refuses the exchange until that is
- * done. The pairing is for this one link, and is forgotten when it ends.
+ * Who may call, and who may be called. The link must be paired with a
+ * six-digit code before a byte of the exchange passes, in either direction:
+ * the watch shows the code and Android asks for it here; between two phones
+ * Android shows the same number on both and asks each to agree. The code is
+ * what proves the device at the other end is the one in the owner's hand.
+ *
+ * - The waiting side refuses the exchange until that is done: Android only
+ *   lets a write through on a link paired with a code.
+ * - The calling side says nothing either until it has seen a pairing with a
+ *   code go through, on this connection. Anything nearby can announce the
+ *   exchange's service and take a connection without pairing, or pair with
+ *   a bare "Pair?" and no code; to such a device the pet, and the farm, are
+ *   never sent, and nothing it says is listened to.
+ *
+ * The pairing is for this one link, and is forgotten when it ends. A
+ * pairing left over from before proves nothing about this connection, so a
+ * device this phone still remembers is not called until it is forgotten.
  *
  * A waiting phone says only that it is waiting: the service, with no name,
  * under the changing address Android gives every advertisement.
@@ -67,6 +82,15 @@ class PetExchange(
         private const val PAIR_MS = 2 * 60 * 1000L       // for the code to be typed
         private const val RETRY_MS = 700L
         private val NOTIFY_SWITCH = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
+        /*
+         * How Android says a pairing is being done (BluetoothDevice's
+         * EXTRA_PAIRING_VARIANT; only two of the numbers have public names).
+         * 3 is "consent": a bare yes or no with no code, which proves
+         * nothing about who is at the other end, and is not accepted.
+         */
+        private const val NOT_SEEN = -1
+        private const val PAIRED_BY_CONSENT = 3
 
         /** What must be allowed before calling: finding the other device, and connecting to it. */
         fun toCall() = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
@@ -99,6 +123,11 @@ class PetExchange(
     private var scanner: BluetoothLeScanner? = null
     private var gatt: BluetoothGatt? = null
     private var write: BluetoothGattCharacteristic? = null
+    private var watchingPairing = false
+    private var pairedHow = NOT_SEEN         // how Android said this connection was being paired
+    private var proven = false               // paired with a code, on this connection
+    private var listening = false            // the other side's half can be heard
+    private var beginning = false
 
     // Waiting
     private var advertiser: BluetoothLeAdvertiser? = null
@@ -215,9 +244,18 @@ class PetExchange(
                 }
                 stopLooking()
                 main.removeCallbacks(gaveUp)
+                if (result.device.bondState != BluetoothDevice.BOND_NONE) {
+                    // An old pairing proves nothing about this connection, and no code would be asked for.
+                    forget(result.device)
+                    finish("This phone still remembers a pairing with that device from an earlier exchange. " +
+                        "Remove it under the phone's Bluetooth settings, then try again. Nothing has changed.")
+                    return@post
+                }
                 nothing = "The link dropped before the exchange began. Nothing has changed."
                 deadline = SystemClock.elapsedRealtime() + PAIR_MS
                 peer = result.device
+                watchPairing()
+                main.postDelayed(pairedTooLate, PAIR_MS)
                 gatt = result.device.connectGatt(context, false, answers, BluetoothDevice.TRANSPORT_LE)
                 pairing()
             }
@@ -237,6 +275,86 @@ class PetExchange(
         scanner = null
     }
 
+    /*
+     * Android tells of a pairing in two messages: that one is being asked
+     * for, and how; and that it has gone through, or not. Only a pairing
+     * seen here, on this connection and with a code, lets the exchange begin.
+     */
+    private val pairingNews = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+            }
+            val action = intent.action
+            val how = intent.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, NOT_SEEN)
+            val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
+            val before = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.BOND_NONE)
+            main.post {
+                val called = peer
+                if (over || called == null || proven) {
+                    return@post
+                }
+                if (action == BluetoothDevice.ACTION_PAIRING_REQUEST) {
+                    if (device == called) {
+                        pairedHow = how
+                    }
+                } else if (state == BluetoothDevice.BOND_BONDED) {
+                    // Android may name the device differently once it knows it: ask about the one that was called.
+                    if (called.bondState != BluetoothDevice.BOND_BONDED) {
+                        return@post
+                    }
+                    if (pairedHow == NOT_SEEN || pairedHow == PAIRED_BY_CONSENT) {
+                        finish("The other device did not pair with a code, so it was not trusted and nothing " +
+                            "was sent to it. Nothing has changed.")
+                    } else {
+                        proven = true
+                        maybeBegin()
+                    }
+                } else if (state == BluetoothDevice.BOND_NONE && before == BluetoothDevice.BOND_BONDING &&
+                    device == called
+                ) {
+                    finish("The pairing did not go through. Nothing has changed.")
+                }
+            }
+        }
+    }
+
+    private fun watchPairing() {
+        val news = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        news.addAction(BluetoothDevice.ACTION_PAIRING_REQUEST)
+        // Above the phone's own pairing window, so the kind of pairing is noted before it is answered.
+        news.priority = IntentFilter.SYSTEM_HIGH_PRIORITY - 1
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(pairingNews, news, Context.RECEIVER_EXPORTED)
+        } else {
+            context.registerReceiver(pairingNews, news)
+        }
+        watchingPairing = true
+    }
+
+    /* The calling side begins only once the other device is proven and its half can be heard. */
+    private fun maybeBegin() {
+        if (!proven || !listening || beginning || over) {
+            return
+        }
+        beginning = true
+        Pet.link { l ->
+            val ok = !over && l.start(give, true)
+            started = ok
+            main.post {
+                main.removeCallbacks(pairedTooLate)
+                if (!ok) {
+                    finish("The pet is busy just now. Try again in a moment. Nothing has changed.")
+                } else {
+                    pump()
+                }
+            }
+        }
+    }
+
     private fun pairing() {
         tell(Step.PAIRING, "Connected. Android will now ask you to pair.\n\nWith the watch: type the six-digit " +
             "code it shows.\nWith a phone: check that both show the same number, and agree on both.\n\n" +
@@ -247,6 +365,12 @@ class PetExchange(
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             main.post {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
+                    // Ask for the pairing. The watch asks for it itself; a second asking is refused and harmless.
+                    try {
+                        g.device.createBond()
+                    } catch (e: Exception) {
+                        // the pairing news, or its absence, will tell
+                    }
                     // Room for bigger pieces; the watch takes up to 247.
                     if (!g.requestMtu(247)) {
                         g.discoverServices()
@@ -295,16 +419,13 @@ class PetExchange(
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-            // Listening now (or it will be once paired): begin this side, and start sending.
-            Pet.link { l ->
-                val ok = l.start(give, true)
-                started = ok
-                main.post {
-                    if (!ok) {
-                        finish("The pet is busy just now. Try again in a moment. Nothing has changed.")
-                    } else {
-                        pump()
-                    }
+            main.post {
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    finish(null)
+                } else {
+                    // The other side's half can be heard. Nothing is said until it is also proven.
+                    listening = true
+                    maybeBegin()
                 }
             }
         }
@@ -452,7 +573,10 @@ class PetExchange(
 
     private fun heard(bytes: ByteArray) {
         Pet.link { l ->
-            l.bytesIn(bytes)
+            // Nothing is listened to before the exchange has begun, which waits for the pairing with a code.
+            if (started && !over) {
+                l.bytesIn(bytes)
+            }
             bytes.fill(0)
             main.post { pump() }
         }
@@ -571,6 +695,14 @@ class PetExchange(
         main.removeCallbacks(pairedTooLate)
         stopLooking()
         stopSaying()
+        if (watchingPairing) {
+            watchingPairing = false
+            try {
+                context.unregisterReceiver(pairingNews)
+            } catch (e: Exception) {
+                // never registered
+            }
+        }
         val other = peer
         try {
             gatt?.disconnect()
