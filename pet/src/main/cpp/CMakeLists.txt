@@ -25,6 +25,13 @@ if(NOT LVGL_TAG)
 endif()
 message(STATUS "shared code ${SHARED_VERSION}, LVGL ${LVGL_TAG}")
 
+# LVGL and the shared code keep each source file's name for their messages.
+# Left alone that is the whole path of wherever this was built, which says
+# something of the builder's computer and makes two builds of the same commit
+# differ. Shorten it to the path from the project's top.
+get_filename_component(PROJECT_TOP ${CMAKE_CURRENT_SOURCE_DIR}/../../../.. ABSOLUTE)
+add_compile_options(-ffile-prefix-map=${PROJECT_TOP}/=)
+
 include(FetchContent)
 # One download shared by every phone type and build type, in pet/build (not tracked).
 get_filename_component(FETCH_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../build/fetch ABSOLUTE)
