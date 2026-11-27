@@ -10,14 +10,24 @@ val appVersionCode = appVersion.split('.').map { it.toInt() }.let { it[0] * 1000
 
 /*
  * A release must be signed with the owner's key, which is never kept in the
- * project. keystore.properties (not tracked) says where it is:
+ * project. Where it is and its password come from the environment, so that a
+ * password manager can hand the password to the one command that needs it
+ * and it is never written to a file:
+ *
+ *   BF_KEYSTORE            the key file, C:/somewhere/safe/baandwidthfarms.jks
+ *   BF_KEYSTORE_PASSWORD   its password
+ *   BF_KEY_ALIAS           the key's name in it; "baandwidthfarms" if not given
+ *   BF_KEY_PASSWORD        the key's own password; the file's if not given
+ *
+ * Or, the older way, from keystore.properties (not tracked), which is not
+ * read at all when the environment names a key:
  *
  *   storeFile=C:/somewhere/safe/baandwidthfarms.jks
  *   storePassword=...
  *   keyAlias=baandwidthfarms
  *   keyPassword=...
  *
- * Without that file only the debug build can be made.
+ * Without either only the debug build can be made.
  */
 val keystoreFile = rootProject.file("keystore.properties")
 val keystore = Properties().apply {
@@ -25,6 +35,15 @@ val keystore = Properties().apply {
         keystoreFile.inputStream().use { load(it) }
     }
 }
+fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
+
+// One route or the other, never a mixture: a key named in the environment takes nothing from the file.
+val fromEnv = env("BF_KEYSTORE") != null && env("BF_KEYSTORE_PASSWORD") != null
+val signStore = if (fromEnv) env("BF_KEYSTORE") else keystore.getProperty("storeFile")
+val signStorePassword = if (fromEnv) env("BF_KEYSTORE_PASSWORD") else keystore.getProperty("storePassword")
+val signAlias = (if (fromEnv) env("BF_KEY_ALIAS") else keystore.getProperty("keyAlias")) ?: "baandwidthfarms"
+val signKeyPassword = (if (fromEnv) env("BF_KEY_PASSWORD") else keystore.getProperty("keyPassword")) ?: signStorePassword
+val canSign = signStore != null && signStorePassword != null
 
 android {
     namespace = "com.lowpoplabs.baandwidthfarms"
@@ -39,12 +58,12 @@ android {
     }
 
     signingConfigs {
-        if (keystoreFile.exists()) {
+        if (canSign) {
             create("release") {
-                storeFile = file(keystore.getProperty("storeFile"))
-                storePassword = keystore.getProperty("storePassword")
-                keyAlias = keystore.getProperty("keyAlias")
-                keyPassword = keystore.getProperty("keyPassword")
+                storeFile = file(signStore!!)
+                storePassword = signStorePassword
+                keyAlias = signAlias
+                keyPassword = signKeyPassword
             }
         }
     }
@@ -53,7 +72,7 @@ android {
         release {
             // Left as written: the app is small, and the C code is called by name.
             isMinifyEnabled = false
-            if (keystoreFile.exists()) {
+            if (canSign) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }

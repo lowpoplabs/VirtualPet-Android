@@ -106,11 +106,36 @@ Add a CHANGELOG entry headed `## <version> - <date>`, commit, then:
 
 It writes `releases\BaandwidthFarms-Android-<version>.apk` and prints its
 SHA-256. It refuses to run without a changelog entry for the version, with
-uncommitted changes, or without `keystore.properties`.
+uncommitted changes, or without a key to sign with.
 
-A release is signed with a key that is never kept in the project.
-`keystore.properties` (not tracked) says where the key is; what goes in it
-is described at the top of `phone/build.gradle.kts`. Android only accepts an
+A release is signed with a key that is never kept in the project. The
+build is told where the key file is, and its password, through two
+environment variables, `BF_KEYSTORE` and `BF_KEYSTORE_PASSWORD`, so that
+the password need never be written to a file. With a password manager
+that can run a command with secrets filled in, such as 1Password's `op`,
+the password goes straight from the vault to the build. Give the variable
+a reference to the vault's entry in place of the password:
+
+```powershell
+$env:BF_KEYSTORE = "C:\somewhere\outside\the\project\baandwidthfarms.jks"
+```
+
+```powershell
+$env:BF_KEYSTORE_PASSWORD = "op://<vault>/<item>/password"
+```
+
+```powershell
+op run -- powershell -File .\package.ps1
+```
+
+`op run` swaps the reference for the password, for that one command only.
+`package.ps1` stops if it is handed a reference that was not swapped.
+
+The older way still works: a `keystore.properties` file (not tracked)
+holding the path and the password in plain text, described at the top of
+`phone/build.gradle.kts`. It is not read when the two variables are set.
+
+Android only accepts an
 update signed with the same key as the app it replaces, so the key must be
 kept safe for as long as the app lives: lose it, and nobody can update
 without uninstalling, which loses their pet.
