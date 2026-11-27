@@ -174,10 +174,49 @@ JNI(jboolean, mealLogOn)(JNIEnv *env, jobject self)
  * Kotlin (ListenService.kt) reports each time it fires. Nothing about the
  * motion is kept but "moved since the last scan", and for rides the
  * scrambled prints of the last few scans, in memory only, as on the watch.
+ *
+ * The sensor alone is not enough. On a drive with the phone in a pocket it
+ * fired once, on standing up, and never again in 23 minutes, while the pet
+ * ate up to 47 new networks a minute. So the networks are asked too: a
+ * phone lying still hears about nine in ten of its fixed networks again
+ * from scan to scan, and one being driven hears almost none of them. When
+ * fewer than half of at least TURN_MIN are heard again, the phone counts
+ * as moved from the next scan on, until a scan is mostly among the networks
+ * of a moment ago. Only the counts the ride rule already makes are used.
  */
+#define TURN_MIN        4   /* fixed networks a scan needs before it is believed */
+#define TURN_QUIET_MAX  5   /* scans hearing none that the belief lasts through, as a ride does */
+
 static bool s_has_motion;   /* the phone has the sensor */
 static bool s_moved;        /* it fired since the last scan */
+static bool s_turning;      /* the networks have been changing: moved, whatever the sensor says */
+static uint8_t s_turn_quiet;/* scans in a row since then that heard no fixed network */
+static uint8_t s_ride_scans;/* scans the ride's memory holds, up to RIDE_SCANS */
 static pet_ride_t s_ride;
+
+/* What one scan's networks say about whether the phone is on the move. */
+static void turning_scan(int fixed, int same)
+{
+    /* Until the memory is full, everything looks newly come. */
+    bool full = s_ride_scans >= RIDE_SCANS;
+    if (!full) {
+        s_ride_scans++;
+    }
+    if (fixed <= 0) {
+        if (s_turn_quiet < TURN_QUIET_MAX) {
+            s_turn_quiet++;
+        } else {
+            s_turning = false;
+        }
+        return;
+    }
+    s_turn_quiet = 0;
+    if (same * 2 >= fixed) {
+        s_turning = false;
+    } else if (full && fixed >= TURN_MIN) {
+        s_turning = true;
+    }
+}
 
 JNI(void, motionSensor)(JNIEnv *env, jobject self, jboolean present)
 {
@@ -185,6 +224,9 @@ JNI(void, motionSensor)(JNIEnv *env, jobject self, jboolean present)
     (void)self;
     s_has_motion = present;
     s_moved = false;
+    s_turning = false;
+    s_turn_quiet = 0;
+    s_ride_scans = 0;
     memset(&s_ride, 0, sizeof(s_ride));
 }
 
@@ -272,15 +314,18 @@ JNI(void, wifiEnd)(JNIEnv *env, jobject self)
         /*
          * As the watch does it: carried if the phone moved at all since the
          * last scan, and riding if, while carried, the networks are going by.
+         * Moved is the sensor having fired, or the networks having changed.
          * 0 = no sensor, 1 = lay still, 2 = was carried, 3 = rode.
          */
         int same = 0;
         scan.motion = 0;
         if (s_has_motion) {
-            scan.motion = s_moved ? 2 : 1;
-            if (pet_ride_scan(&s_ride, s_moved, c->ride_print, c->ride_prints, &same)) {
+            bool moved = s_moved || s_turning;
+            scan.motion = moved ? 2 : 1;
+            if (pet_ride_scan(&s_ride, moved, c->ride_print, c->ride_prints, &same)) {
                 scan.motion = 3;
             }
+            turning_scan(c->ride_prints, same);
         }
         s_moved = false;
         pet_app_scan(&scan);

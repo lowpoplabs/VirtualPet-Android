@@ -188,6 +188,13 @@ title does on the watch.
   on the watch, by the networks going by, and "Off the grid" asks that the
   phone was carried. The sensor needs no permission and says nothing of
   where the phone is. A phone without one makes no guess.
+- The sensor misses some journeys: in a pocket on a drive it fired once
+  and not again. So the networks are asked as well. Lying still, a phone
+  hears about nine in ten of its fixed networks again from one scan to the
+  next; driven, almost none. When fewer than half of four or more are heard
+  again, the phone counts as carried from the next scan until a scan is
+  mostly among the networks of a moment ago. It uses only the counts the
+  ride rule already makes from scrambled prints held in memory.
 
 ## Working with the submodule
 

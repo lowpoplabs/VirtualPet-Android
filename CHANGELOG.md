@@ -37,7 +37,9 @@ Shared pet code: 0.4.15.
 - **Sound** follows the phone: none while it is on silent or vibrate.
 - **The phone keeps its own screen.** The pet's picture never dims or goes dark by itself.
 - **Carried or still**, from the phone's significant-motion sensor, so the pet can tell a
-  ride and "Off the grid" asks that it was carried, as on the watch.
+  ride and "Off the grid" asks that it was carried, as on the watch. The sensor missed a
+  whole drive made with the phone in a pocket, so the phone also counts as carried while
+  the fixed networks around it keep changing from one scan to the next.
 - **Dev log**, one of the pet's settings and off unless turned on: a meal log in the watch's
   format (time, kind of food, value, signal strength; no names, no addresses), which can be
   saved to Downloads or deleted from the Phone settings page. While it is on, More also
@@ -46,7 +48,8 @@ Shared pet code: 0.4.15.
   the meal log, and what the app keeps.
 
 ### Known limits
-- Tried on one phone, a Galaxy S22+ with Android 16. A whole night asleep, and being
-  carried or driven about, have not been watched yet.
+- Tried on one phone, a Galaxy S22+ with Android 16. A whole night asleep off its charger
+  has not been watched yet. Telling a drive by the changing networks was worked out from
+  one day's log of two drives and has not yet been watched on a drive itself.
 - Networks on 5 and 6 GHz are eaten as well as 2.4 GHz, which the watch cannot hear, so a
   phone pet's diet may lean further toward Wi-Fi than a watch pet's.
