@@ -379,6 +379,12 @@ class PetExchange(
                     } catch (e: Exception) {
                         // the pairing news, or its absence, will tell
                     }
+                    /*
+                     * Keep the two in step often, for the minute this lasts. Left to itself Android
+                     * settles on a slow rhythm, and the watch, which dozes between beats on an
+                     * imprecise clock, was seen to fall off such a link within seconds.
+                     */
+                    g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
                     // Room for bigger pieces; the watch takes up to 247.
                     if (!g.requestMtu(247)) {
                         g.discoverServices()
