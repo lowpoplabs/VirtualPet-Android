@@ -113,7 +113,7 @@ apart: moving the submodule's pin moves LVGL with it.
 
 ## Tests
 
-The watch project's nine test programs (`VirtualPet/sim/*_test.c`) are
+The watch project's eleven test programs (`VirtualPet/sim/*_test.c`) are
 built for Android too and run on a phone or emulator, to show the shared
 code behaves there as it does on the watch. Build first, then:
 
@@ -168,6 +168,30 @@ Android only accepts an
 update signed with the same key as the app it replaces, so the key must be
 kept safe for as long as the app lives: lose it, and nobody can update
 without uninstalling, which loses their pet.
+
+## Moving a pet, and one farm
+
+A pet lives on one device at a time. The pet's card (hold the pet, or tap
+its name) has "Move or visit":
+
+- **Send the pet to a file.** It leaves once the file is written, closed
+  and read back whole, and this phone's pasture is then empty: a fence with
+  its gate open. Until another device has received it, the file is the pet.
+- **Receive from a file.** The pet in it moves in, if the pasture is empty
+  or holds an unhatched egg; a hatched pet refuses the arrival.
+- **Visit.** The farm and badges alone go to a file; receiving it on
+  another device joins them into that device's.
+
+An empty pasture eats nothing, still learns places and earns place badges,
+and can be given a new egg. The farm, the badges and the place badges are
+joined whenever a file passes, so they come out the same on every device.
+Habitats stay on the device that learned them, and are never in a file.
+
+The file is a parcel made by the shared code, the same one the watch and
+the simulator use, so a pet can be passed to the watch project's simulator
+and back (`virtualpet_sim --receive`, `--send`). A test build's parcels are
+marked, and a test build and a release never trade. The watch itself cannot
+take a file: it moves a pet over Bluetooth, which this app does not do yet.
 
 ## Dev log (the meal log)
 

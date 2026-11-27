@@ -58,8 +58,11 @@ target_link_libraries(pet PRIVATE pet_app lvgl android log m)
 # The watch project's own checks, built for Android. They are not part of
 # the app: test.ps1 copies them to a phone and runs them there.
 foreach(test food_test pet_core_test pet_brain_test pet_growth_test pet_days_test
-             pet_places_test pet_config_test pet_hearing_test pet_ui_test)
+             pet_places_test pet_config_test pet_hearing_test pet_ui_test
+             pet_exchange_test pet_link_test)
     add_executable(${test} ${SHARED}/sim/${test}.c)
     target_link_libraries(${test} PRIVATE pet_app m)
     set_target_properties(${test} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 endforeach()
+# 0.4.17's pet_days_test.c uses a function no header declares: see shared_test_fix.h.
+target_compile_options(pet_days_test PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/shared_test_fix.h)

@@ -7,11 +7,14 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 /*
  * The pet, alive. It has one thread of its own, and everything that touches
@@ -59,7 +62,8 @@ object Pet {
             started = true
             app = c
             readPower()
-            PetNative.start(c.filesDir.absolutePath, version, size, demo)
+            // A test build is its own app, and says so: its pet and farm never trade with a release's.
+            PetNative.start(c.filesDir.absolutePath, version, size, demo, c.packageName.endsWith(".test"))
             // Until something is on screen, it is the watch with its screen dark.
             PetNative.shown(visible)
             loop.run()
@@ -128,6 +132,8 @@ object Pet {
         val stomachFull get() = numbers[1]
         val moodNoticed get() = numbers[2] != 0f
         val hereNoticed get() = numbers[4] != 0f
+        /** No pet lives here: it has moved to another device. The words about the pet then mean nothing. */
+        val empty get() = numbers[5] != 0f
     }
 
     /** Reads the Pet tab, and hands it back on the main thread. Nothing if the pet has not started. */
@@ -136,7 +142,7 @@ object Pet {
             if (!started) {
                 return@post
             }
-            val numbers = FloatArray(5)
+            val numbers = FloatArray(6)
             val words = PetNative.home(numbers) ?: return@post
             main.post { then(Home(words, numbers)) }
         }
@@ -175,10 +181,10 @@ object Pet {
             .map { Setting(words[it].toInt(), words[it + 1], words[it + 2]) }
     }
 
-    fun more(then: (More) -> Unit) = read({ PetNative.more() }) { then(More(it)) }
+    fun more(then: (More) -> Unit) = read({ PetNative.more() }) { w, _ -> then(More(w)) }
 
     /** The pet's card, as the shared code gives it. */
-    class Card(private val words: Array<String>) {
+    class Card(private val words: Array<String>, val empty: Boolean) {
         val name get() = words[0]
         val bell get() = words[1]
         val stage get() = words[2]
@@ -197,13 +203,13 @@ object Pet {
         val favourites: List<String> get() = words.drop(15)
     }
 
-    fun card(then: (Card) -> Unit) = read({ PetNative.card() }) { then(Card(it)) }
+    fun card(then: (Card) -> Unit) = read({ PetNative.card() }) { w, empty -> then(Card(w, empty)) }
 
     /** One food of the food-dex. Until it has been eaten its name is the watch's "? ? ?". */
     class Food(val known: Boolean, val name: String, val times: String, val color: Int)
 
     /** The food-dex, as the shared code gives it. */
-    class Dex(words: Array<String>) {
+    class Dex(words: Array<String>, val empty: Boolean) {
         val tasted = words[0]
         val complete = words[1] == "1"
         private val all = (2 until words.size - 3 step 4).map {
@@ -213,13 +219,13 @@ object Pet {
         val bluetooth = all.filter { it.first == "b" }.map { it.second }
     }
 
-    fun dex(then: (Dex) -> Unit) = read({ PetNative.dex() }) { then(Dex(it)) }
+    fun dex(then: (Dex) -> Unit) = read({ PetNative.dex() }) { w, empty -> then(Dex(w, empty)) }
 
     /** One recent eating moment: when, what it was, and its value. No names are kept. */
     class Recent(val time: String, val what: String, val value: String, val newFood: Boolean)
 
     /** The Diet tab's words and numbers, as the shared code gives them. */
-    class Diet(words: Array<String>, numbers: IntArray, groupCount: Int) {
+    class Diet(words: Array<String>, numbers: IntArray, groupCount: Int, val empty: Boolean) {
         /** The last seven days, today last: each day's points for each food group. */
         val week: List<List<Int>> = (0 until DAYS).map { d -> (0 until groupCount).map { g -> numbers[d * groupCount + g] } }
         private val at = DAYS * groupCount
@@ -256,17 +262,18 @@ object Pet {
             val numbers = IntArray(PetNative.dietNumbers())
             val words = PetNative.diet(numbers) ?: return@post
             val groups = PetNative.foodGroups()
-            main.post { then(Diet(words, numbers, groups)) }
+            val empty = PetNative.pastureEmpty()
+            main.post { then(Diet(words, numbers, groups, empty)) }
         }
     }
 
     /** One day of the journal: which day, its entry in the pet's voice, and its counts ("" for none). */
     class Day(val heading: String, val entry: String, val counts: String)
 
-    /** The journal: today first, then the days before it. */
-    fun journal(then: (List<Day>) -> Unit) = read({ PetNative.journal() }) { words ->
+    /** The journal: today first, then the days before it; and whether the pasture is empty. */
+    fun journal(then: (List<Day>, Boolean) -> Unit) = read({ PetNative.journal() }) { words, empty ->
         then((0 until words.size - 2 step 3).filter { words[it].isNotEmpty() }
-            .map { Day(words[it], words[it + 1], words[it + 2]) })
+            .map { Day(words[it], words[it + 1], words[it + 2]) }, empty)
     }
 
     /* A colour from the shared code (red, green, blue) as Android wants it. */
@@ -278,16 +285,22 @@ object Pet {
     /** One place badge. tier: 0 not earned, 1 bronze, 2 silver, 3 gold. */
     class PlaceBadge(val tier: Int, val name: String, val how: String)
 
-    /** The badges, as the shared code gives them: earned ones first, then the place badges. */
+    /**
+     * The badges, as the shared code gives them: earned ones first, then the
+     * place badges, then the two for distance travelled (tiers as a place badge's).
+     */
     class Badges(words: Array<String>) {
         val earned = words[0]
         private val rows = (1 until words.size - 2 step 3).map { Triple(words[it], words[it + 1], words[it + 2]) }
-        val badges = rows.filter { !it.first.startsWith("p") }.map { Badge(it.first == "1", it.second, it.third) }
-        val places = rows.filter { it.first.startsWith("p") }
+        val badges = rows.filter { it.first == "0" || it.first == "1" }.map { Badge(it.first == "1", it.second, it.third) }
+        val places = tiered("p")
+        val travel = tiered("t")
+
+        private fun tiered(mark: String) = rows.filter { it.first.startsWith(mark) }
             .map { PlaceBadge(it.first.drop(1).toIntOrNull() ?: 0, it.second, it.third) }
     }
 
-    fun badges(then: (Badges) -> Unit) = read({ PetNative.badges() }) { then(Badges(it)) }
+    fun badges(then: (Badges) -> Unit) = read({ PetNative.badges() }) { w, _ -> then(Badges(w)) }
 
     /** One habitat. id is handed back to namePlace; name is what the owner called it, "" for nothing. */
     class Habitat(val id: Int, val label: String, val visits: String, val here: Boolean, val name: String)
@@ -300,7 +313,7 @@ object Pet {
             .map { Habitat(words[it].toInt(), words[it + 1], words[it + 2], words[it + 3] == "1", words[it + 4]) }
     }
 
-    fun places(then: (Places) -> Unit) = read({ PetNative.places() }) { then(Places(it)) }
+    fun places(then: (Places) -> Unit) = read({ PetNative.places() }) { w, _ -> then(Places(w)) }
 
     /** One piece of a small picture: a box with rounded corners, in a square of Farm.iconSize. */
     class IconPart(val x: Float, val y: Float, val w: Float, val h: Float, val radius: Float, val color: Int)
@@ -309,7 +322,7 @@ object Pet {
     class Resident(val name: String, val form: String, val life: String, val picture: List<IconPart>)
 
     /** The farm, as the shared code gives it: the newest resident first. */
-    class Farm(words: Array<String>) {
+    class Farm(words: Array<String>, val empty: Boolean) {
         val retiring = words[0]
         val canRetire = words[1] == "1"
         val petName = words[2]
@@ -327,15 +340,17 @@ object Pet {
         }
     }
 
-    fun farm(then: (Farm) -> Unit) = read({ PetNative.farm() }) { then(Farm(it)) }
+    fun farm(then: (Farm) -> Unit) = read({ PetNative.farm() }) { w, empty -> then(Farm(w, empty)) }
 
-    private fun read(get: () -> Array<String>?, then: (Array<String>) -> Unit) {
+    /* Reads one screen's words, and with them whether the pasture is empty, when words about the pet mean nothing. */
+    private fun read(get: () -> Array<String>?, then: (Array<String>, Boolean) -> Unit) {
         handler.post {
             if (!started) {
                 return@post
             }
             val words = get() ?: return@post
-            main.post { then(words) }
+            val empty = PetNative.pastureEmpty()
+            main.post { then(words, empty) }
         }
     }
 
@@ -373,6 +388,98 @@ object Pet {
 
     /** A new egg in place of the pet and all it had. Ask the owner first. */
     fun startOver() = act { PetNative.startOver() }
+
+    /* ---- Moving between devices ------------------------------------------------ */
+
+    /**
+     * Writes a parcel to a file the owner picked: the farm and badges, and
+     * the pet too if withPet. The pet leaves only once the file is closed
+     * and has been read back whole; until then nothing here has changed.
+     * Hands back null on the main thread when it is done, or what went wrong.
+     */
+    fun send(file: Uri, withPet: Boolean, then: (String?) -> Unit) {
+        handler.post {
+            val c = app
+            var problem: String? = null
+            if (!started || c == null) {
+                problem = "The pet has not woken up yet."
+            } else {
+                val parcel = PetNative.exportParcel(withPet)
+                if (parcel == null) {
+                    problem = if (withPet) "No pet lives here to send." else "The parcel could not be made."
+                } else {
+                    try {
+                        val files = c.contentResolver
+                        (files.openOutputStream(file, "wt") ?: throw IllegalStateException("no file")).use { it.write(parcel) }
+                        val back = files.openInputStream(file)?.use { upTo(it, parcel.size + 1) }
+                        if (back == null || !back.contentEquals(parcel)) {
+                            problem = "The file did not come out whole, so nothing was sent."
+                        } else if (withPet) {
+                            PetNative.petLeft()
+                        }
+                        back?.fill(0)
+                    } catch (e: Exception) {
+                        problem = "The file could not be written (" + e.javaClass.simpleName + "), so nothing was sent."
+                    }
+                    parcel.fill(0)
+                }
+            }
+            main.post { then(problem) }
+            handler.removeCallbacks(loop)
+            loop.run()
+        }
+    }
+
+    /** How taking a parcel in went. Only the first two changed anything. */
+    enum class Arrival { PET_ARRIVED, FARMS_LEVEL, DAMAGED, NEWER, WRONG_REALM, OCCUPIED, SAME_PET, UNREADABLE }
+
+    /** Takes in a parcel from a file the owner picked, and says on the main thread how it went. */
+    fun receive(file: Uri, then: (Arrival) -> Unit) {
+        handler.post {
+            val c = app
+            var answer = Arrival.UNREADABLE
+            if (started && c != null) {
+                // A parcel is a few thousand bytes: anything much longer is not one, and is not read through.
+                val data = try {
+                    c.contentResolver.openInputStream(file)?.use { upTo(it, 64 * 1024) }
+                } catch (e: Exception) {
+                    null
+                }
+                if (data != null) {
+                    val r = PetNative.importParcel(data)
+                    data.fill(0)
+                    val says = PetNative.importAnswers()
+                    answer = when (r and 255) {
+                        says[0] -> if (r and 256 != 0) Arrival.PET_ARRIVED else Arrival.FARMS_LEVEL
+                        says[2] -> Arrival.NEWER
+                        says[3] -> Arrival.WRONG_REALM
+                        says[4] -> Arrival.OCCUPIED
+                        says[5] -> Arrival.SAME_PET
+                        else -> Arrival.DAMAGED
+                    }
+                }
+            }
+            main.post { then(answer) }
+            handler.removeCallbacks(loop)
+            loop.run()
+        }
+    }
+
+    private fun upTo(from: InputStream, most: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val piece = ByteArray(4096)
+        while (out.size() <= most) {
+            val n = from.read(piece)
+            if (n < 0) {
+                break
+            }
+            out.write(piece, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    /** An egg of the first generation in an empty pasture. Ask the owner first. */
+    fun newEgg() = act { PetNative.newEgg() }
 
     /** One network of a Wi-Fi scan. security: 0 open, 1 secured, 2 WPA3. */
     class Network(val address: ByteArray, val name: String, val security: Int, val rssi: Int, val mhz: Int)

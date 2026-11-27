@@ -81,6 +81,13 @@ class Ui(val activity: Activity) {
 
     fun scroll(inside: View) = ScrollView(activity).apply { addView(inside) }
 
+    /** What a page that is all about the pet says while the pasture is empty (build_empty in the shared pet_pages.c). */
+    fun noPet() = text(15f, Look.TEXT).apply {
+        text = "No pet lives here just now, so there is nothing to show on this page.\n\n" +
+            "On the Pet tab, tap \"Empty pasture\" to bring one here."
+        setPadding(dp(4), dp(16), dp(4), 0)
+    }
+
     fun button(label: String, tap: () -> Unit) = TextView(activity).apply {
         text = label
         textSize = 16f

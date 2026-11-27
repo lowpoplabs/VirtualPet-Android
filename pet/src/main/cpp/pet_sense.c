@@ -318,13 +318,15 @@ JNI(void, wifiEnd)(JNIEnv *env, jobject self)
          * 0 = no sensor, 1 = lay still, 2 = was carried, 3 = rode.
          */
         int same = 0;
-        scan.motion = 0;
+        uint8_t sensor = s_has_motion ? ((s_moved || s_turning) ? 2 : 1) : 0;
+        /*
+         * The phone does not know its speed or how far it went (no GPS is
+         * read yet), so the shared code tells a ride from the networks, as
+         * before, and no distance is counted.
+         */
+        scan.motion = pet_travel_scan(&s_ride, sensor, PET_SPEED_UNKNOWN, c->ride_print, c->ride_prints, &same);
+        scan.moved_m = 0;
         if (s_has_motion) {
-            bool moved = s_moved || s_turning;
-            scan.motion = moved ? 2 : 1;
-            if (pet_ride_scan(&s_ride, moved, c->ride_print, c->ride_prints, &same)) {
-                scan.motion = 3;
-            }
             turning_scan(c->ride_prints, same);
         }
         s_moved = false;

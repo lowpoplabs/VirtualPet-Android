@@ -13,7 +13,7 @@ internal object PetNative {
     }
 
     external fun sharedVersion(): String
-    external fun start(dir: String, version: String, size: Int, demo: Boolean)
+    external fun start(dir: String, version: String, size: Int, demo: Boolean, test: Boolean)
     external fun tick(): Int
     external fun setPower(percent: Int, charging: Boolean)
     external fun shown(visible: Boolean)
@@ -55,4 +55,10 @@ internal object PetNative {
     external fun setFavourite(favourite: Int): Boolean
     external fun retire(): Boolean
     external fun startOver()
+    external fun pastureEmpty(): Boolean
+    external fun exportParcel(withPet: Boolean): ByteArray?
+    external fun petLeft()
+    external fun importParcel(data: ByteArray): Int
+    external fun importAnswers(): IntArray
+    external fun newEgg(): Boolean
 }

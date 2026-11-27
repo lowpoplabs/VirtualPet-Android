@@ -312,8 +312,10 @@ JNI(jstring, sharedVersion)(JNIEnv *env, jobject self)
 /*
  * Starts LVGL and the pet. dir is where it may keep its small files; size is
  * the side of the pet's square in the phone's pixels, fixed from here on.
+ * test marks a test build: its pet and farm never trade with a release's.
  */
-JNI(void, start)(JNIEnv *env, jobject self, jstring dir, jstring version, jint size, jboolean demo)
+JNI(void, start)(JNIEnv *env, jobject self, jstring dir, jstring version, jint size, jboolean demo,
+                 jboolean test)
 {
     LV_UNUSED(self);
     if (s_started) {
@@ -339,6 +341,7 @@ JNI(void, start)(JNIEnv *env, jobject self, jstring dir, jstring version, jint s
     memset(frame, 0, bytes);
     s_frame = frame;
     s_hal.pet_size = s_size;
+    s_hal.test_build = test;
 
     lv_display_t *disp = lv_display_create(s_size, s_size);
     lv_display_set_buffers(disp, s_frame, NULL, (uint32_t)bytes, LV_DISPLAY_RENDER_MODE_DIRECT);
@@ -540,10 +543,11 @@ static void put(JNIEnv *env, jobjectArray list, int i, const char *text)
  * about ("" for no bell), 5 where it is, 6 today's journal entry, 7 today's
  * counts ("" before the first meal). Numbers: 0 stomach, 1 a full stomach,
  * then 1 where the watch draws a line as something to notice: 2 the mood,
- * 3 the bell, 4 where it is.
+ * 3 the bell, 4 where it is; and 5 is 1 when the pasture is empty, when the
+ * words about the pet mean nothing.
  */
 #define HOME_WORDS 8
-#define HOME_NUMBERS 5
+#define HOME_NUMBERS 6
 
 JNI(jobjectArray, home)(JNIEnv *env, jobject self, jfloatArray numbers)
 {
@@ -570,6 +574,7 @@ JNI(jobjectArray, home)(JNIEnv *env, jobject self, jfloatArray numbers)
     put(env, words, 4, buf);
     n[4] = pet_app_line(PET_LINE_HERE, buf, sizeof(buf));
     put(env, words, 5, buf);
+    n[5] = pet->away;
 
     const pet_day_t *today = pet_app_day(pet->day);
     buf[0] = '\0';
@@ -752,6 +757,94 @@ JNI(void, startOver)(JNIEnv *env, jobject self)
     }
 }
 
+/* ---- Moving between devices --------------------------------------------------- */
+
+/* True when no pet lives here: the pet's square shows an empty field, and the pet's own words mean nothing. */
+JNI(jboolean, pastureEmpty)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    return s_started && pet_app_pasture_empty();
+}
+
+/*
+ * A parcel for another device: the farm and badges, and the pet too if
+ * withPet. Nothing changes here by making one. Null if a pet was asked for
+ * and none lives here.
+ */
+JNI(jbyteArray, exportParcel)(JNIEnv *env, jobject self, jboolean withPet)
+{
+    LV_UNUSED(self);
+    if (!s_started) {
+        return NULL;
+    }
+    static uint8_t buf[PET_PARCEL_MAX];
+    size_t len = pet_app_export(withPet, buf, sizeof(buf));
+    jbyteArray out = len ? (*env)->NewByteArray(env, (jsize)len) : NULL;
+    if (out) {
+        (*env)->SetByteArrayRegion(env, out, 0, (jsize)len, (const jbyte *)buf);
+    }
+    memset(buf, 0, sizeof(buf));
+    return out;
+}
+
+/* The pet that was put in a parcel is safe elsewhere: it leaves, and this pasture is empty. */
+JNI(void, petLeft)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    if (s_started) {
+        pet_app_pet_left();
+    }
+}
+
+/*
+ * Takes a parcel in. Returns which of importAnswers() the shared code gave
+ * (0 is done; anything else changed nothing), plus 256 when a pet moved in.
+ */
+JNI(jint, importParcel)(JNIEnv *env, jobject self, jbyteArray data)
+{
+    LV_UNUSED(self);
+    if (!s_started || !data) {
+        return PET_IMPORT_DAMAGED;
+    }
+    jsize len = (*env)->GetArrayLength(env, data);
+    if (len <= 0 || len > PET_PARCEL_MAX) {
+        return PET_IMPORT_DAMAGED;
+    }
+    static uint8_t buf[PET_PARCEL_MAX];
+    (*env)->GetByteArrayRegion(env, data, 0, len, (jbyte *)buf);
+    bool arrived = false;
+    pet_import_t r = pet_app_import(buf, (size_t)len, &arrived);
+    memset(buf, 0, sizeof(buf));
+    return (jint)r | (arrived ? 256 : 0);
+}
+
+/*
+ * The shared code's numbers for importParcel's answers, in a fixed order:
+ * done, damaged, newer, wrong realm, occupied, the same pet. So Kotlin need
+ * not know them.
+ */
+JNI(jintArray, importAnswers)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    const jint n[6] = {PET_IMPORT_OK,          PET_IMPORT_DAMAGED,  PET_IMPORT_NEWER,
+                       PET_IMPORT_WRONG_REALM, PET_IMPORT_OCCUPIED, PET_IMPORT_SAME_PET};
+    jintArray out = (*env)->NewIntArray(env, 6);
+    if (out) {
+        (*env)->SetIntArrayRegion(env, out, 0, 6, n);
+    }
+    return out;
+}
+
+/* An egg of the first generation in an empty pasture. The owner has been asked, by the phone. */
+JNI(jboolean, newEgg)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    return s_started && pet_app_new_egg();
+}
+
 /*
  * The colour of each food group, on the diet chart and in the food-dex
  * (GROUP_COLOR in the shared pet_pages.c, which keeps it to itself).
@@ -804,12 +897,14 @@ JNI(jobjectArray, dex)(JNIEnv *env, jobject self)
  * or how far it has got. The mark is "0" or "1" for a badge not earned or
  * earned (earned ones first, as on the watch), and "p0" to "p3" for a place
  * badge: none, bronze, silver, gold. The last place row is "Off the grid".
+ * Then the two travel badges, on foot and on the road, marked "t0" to "t3"
+ * (the "Travel" part of build_badges()).
  */
 JNI(jobjectArray, badges)(JNIEnv *env, jobject self)
 {
     LV_UNUSED(self);
     words_t w;
-    if (!words_begin(&w, env, 1 + 3 * (BADGE_COUNT + PLACE_KIND_COUNT + 1))) {
+    if (!words_begin(&w, env, 1 + 3 * (BADGE_COUNT + PLACE_KIND_COUNT + 1 + 2))) {
         return NULL;
     }
     const pet_t *pet = pet_app_pet();
@@ -842,6 +937,24 @@ JNI(jobjectArray, badges)(JNIEnv *env, jobject self)
         }
         word(&w, mark);
         word(&w, grid ? "Off the grid" : place_kind_name((place_kind_t)k));
+        word(&w, buf);
+    }
+    /* Distance: all the owner's pets together. Only a device that can tell how far it went adds to it. */
+    for (int riding = 0; riding < 2; riding++) {
+        int tier = riding ? pet->farm.ride_tier : pet->farm.walk_tier;
+        long miles = (long)(pet_distance_total(pet, riding) / PET_MILE_M);
+        char mark[4];
+        snprintf(mark, sizeof(mark), "t%d", tier < 0 ? 0 : (tier > PLACE_TIER_MAX ? PLACE_TIER_MAX : tier));
+        if (!tier && miles == 0) {
+            snprintf(buf, sizeof(buf), "%d miles %s", pet_distance_goal_miles(riding, 1),
+                     riding ? "riding" : "on foot");
+        } else if (!tier) {
+            snprintf(buf, sizeof(buf), "%ld of %d miles", miles, pet_distance_goal_miles(riding, 1));
+        } else {
+            snprintf(buf, sizeof(buf), "%s, %ld miles so far", place_tier_name(tier), miles);
+        }
+        word(&w, mark);
+        word(&w, riding ? "On the road" : "On foot");
         word(&w, buf);
     }
     return w.list;

@@ -14,7 +14,8 @@ $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
 $adb = Join-Path $sdk 'platform-tools\adb.exe'
 $cmake = Join-Path $sdk 'cmake\3.22.1\bin\cmake.exe'
 $tests = 'food_test', 'pet_core_test', 'pet_brain_test', 'pet_growth_test', 'pet_days_test',
-         'pet_places_test', 'pet_config_test', 'pet_hearing_test', 'pet_ui_test'
+         'pet_places_test', 'pet_config_test', 'pet_hearing_test', 'pet_ui_test',
+         'pet_exchange_test', 'pet_link_test'
 $target = @()
 if ($Device) { $target = '-s', $Device }
 
@@ -37,10 +38,10 @@ foreach ($t in $tests) {
     $code = ($out | Select-String '^exit=(\d+)').Matches[0].Groups[1].Value
     $last = ($out | Where-Object { $_ -and $_ -notmatch '^exit=' } | Select-Object -Last 1)
     if ($code -eq '0') {
-        Write-Host ("pass  {0,-16} {1}" -f $t, $last)
+        Write-Host ("pass  {0,-18} {1}" -f $t, $last)
     } else {
         $failed++
-        Write-Host ("FAIL  {0,-16} (exit {1})" -f $t, $code)
+        Write-Host ("FAIL  {0,-18} (exit {1})" -f $t, $code)
         $out | Select-Object -Last 15 | ForEach-Object { Write-Host "      $_" }
     }
 }

@@ -36,8 +36,12 @@ class JournalTab(private val activity: Activity) : Pet.Watcher {
 
     fun stop() = Pet.watch(null)
 
-    override fun changed() = Pet.journal { j ->
+    override fun changed() = Pet.journal { j, empty ->
         days.removeAllViews()
+        if (empty) {
+            days.addView(ui.noPet())
+            return@journal
+        }
         for ((i, day) in j.withIndex()) {
             days.addView(ui.panel().apply {
                 layoutParams = ui.wide().apply { topMargin = dp(10) }

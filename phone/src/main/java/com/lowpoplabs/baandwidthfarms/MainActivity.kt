@@ -1,6 +1,7 @@
 package com.lowpoplabs.baandwidthfarms
 
 import android.app.Activity
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -147,6 +148,13 @@ class MainActivity : Activity() {
 
     private companion object {
         const val PET = 0
+    }
+
+    /* The file picker's answer, for the page that asked (MovePage, on the Pet tab). */
+    @Deprecated("The plain Activity's way of getting an answer back")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        petTab.fileChosen(requestCode, if (resultCode == RESULT_OK) data?.data else null)
     }
 
     @Deprecated("Android 12 only; later versions use the callback registered in onCreate")

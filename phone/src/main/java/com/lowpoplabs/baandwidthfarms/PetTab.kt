@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.net.Uri
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -21,7 +22,11 @@ import com.lowpoplabs.baandwidthfarms.pet.PetView
  * the shared code (Pet.home); this only lays them out.
  *
  * Holding the pet opens its card (PetCard), as on the watch. So does tapping
- * its name, for anyone who does not think to hold.
+ * its name, for anyone who does not think to hold. From the card, "Move or
+ * visit" opens the page for moving a pet between devices (MovePage).
+ *
+ * When the pet has moved to another device the pasture is empty: the shared
+ * code draws an empty field, and the lines about the pet are put away.
  */
 class PetTab(private val activity: Activity) : Pet.Watcher {
 
@@ -40,11 +45,23 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
         progressBackgroundTintList = ColorStateList.valueOf(Look.PANEL)
     }
     private val mood = ui.text(16f, Look.TEXT)
+    private val stomachRow = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(4), 0, dp(4), 0)
+        addView(ui.text(13f, Look.DIM).apply { text = "Stomach" })
+        addView(stomach, LinearLayout.LayoutParams(0, dp(10), 1f).apply {
+            leftMargin = dp(10)
+            rightMargin = dp(12)
+        })
+        addView(mood)
+    }
     // What the pet wants, or that it is ready to retire. A tap opens the card, as the watch's bell does.
-    private val bell = ui.text(15f, Look.WARN).apply { setOnClickListener { show(true) } }
+    private val bell = ui.text(15f, Look.WARN).apply { setOnClickListener { show(CARD) } }
     private val counts = ui.text(15f, Look.TEXT)
     private val here = ui.text(15f, Look.TEXT)
     private val journal = ui.text(15f, Look.TEXT)
+    private val journalCard = ui.card("Journal", journal)
     private val status = ui.text(13f, Look.DIM)
     private val listen = Button(activity).apply {
         textSize = 16f
@@ -69,28 +86,18 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
             }, LinearLayout.LayoutParams(0, ui.wrap, 1f))
             addView(ui.text(24f, Look.DIM).apply { text = "›" })
             contentDescription = "The pet's card"
-            setOnClickListener { show(true) }
+            setOnClickListener { show(CARD) }
         }, ui.wide())
 
-        addView(PetView(activity).apply { onHold = { show(true) } }, LinearLayout.LayoutParams(ui.wrap, ui.wrap))
+        addView(PetView(activity).apply { onHold = { show(CARD) } }, LinearLayout.LayoutParams(ui.wrap, ui.wrap))
         addView(line.apply { setPadding(dp(20), dp(2), dp(20), dp(2)) }, ui.wide())
 
         val below = ui.column().apply {
-            addView(LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), 0, dp(4), 0)
-                addView(ui.text(13f, Look.DIM).apply { text = "Stomach" })
-                addView(stomach, LinearLayout.LayoutParams(0, dp(10), 1f).apply {
-                    leftMargin = dp(10)
-                    rightMargin = dp(12)
-                })
-                addView(mood)
-            }, ui.wide())
+            addView(stomachRow, ui.wide())
             addView(bell.apply { setPadding(dp(4), dp(8), dp(4), 0) }, ui.wide())
 
             addView(ui.card("Today", counts, here))
-            addView(ui.card("Journal", journal))
+            addView(journalCard)
 
             addView(status.apply {
                 gravity = Gravity.CENTER
@@ -101,25 +108,33 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
         addView(ui.scroll(below), LinearLayout.LayoutParams(ui.match, 0, 1f))
     }
 
-    private val card = PetCard(ui, close = { show(false) })
-    private var onCard = false
+    private val card = PetCard(ui, close = { show(HOME) }, openMove = { show(MOVE) })
+    private val move = MovePage(ui, close = { show(CARD) }, showPet = { show(HOME) })
+    private var showing = HOME
 
     val view: View = FrameLayout(activity).apply {
         addView(home)
         addView(card.view)
+        addView(move.view)
     }
 
     init {
-        show(false)
+        show(HOME)
     }
 
-    private fun show(theCard: Boolean) {
-        onCard = theCard
+    private fun show(what: Int) {
+        showing = what
         // Hidden, not removed, so the pet's picture is there at once on return.
-        home.visibility = if (theCard) View.INVISIBLE else View.VISIBLE
-        card.view.visibility = if (theCard) View.VISIBLE else View.GONE
-        if (theCard) {
+        home.visibility = if (what == HOME) View.VISIBLE else View.INVISIBLE
+        card.view.visibility = if (what == CARD) View.VISIBLE else View.GONE
+        move.view.visibility = if (what == MOVE) View.VISIBLE else View.GONE
+        if (what == CARD) {
             card.view.scrollTo(0, 0)
+        }
+        if (what == MOVE) {
+            move.view.scrollTo(0, 0)
+        }
+        if (what != HOME) {
             line(null, false)
         }
         changed()
@@ -139,35 +154,53 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
         line(null, false)
     }
 
-    /** The back gesture: from the card to the pet. False when there is nothing of this tab's to close. */
+    /** The back gesture: from the move page to the card, from the card to the pet. False when there is nothing of this tab's to close. */
     fun back(): Boolean {
-        if (!onCard) {
+        if (showing == HOME) {
             return false
         }
-        show(false)
+        show(if (showing == MOVE) CARD else HOME)
         return true
     }
 
+    /** A file the owner picked for the move page (MovePage's request numbers); null if they picked none. */
+    fun fileChosen(request: Int, file: Uri?) = move.fileChosen(request, file)
+
     override fun changed() {
-        if (onCard) {
+        if (showing == CARD) {
             card.read()
             return
         }
+        if (showing == MOVE) {
+            move.read()
+            return
+        }
         Pet.home { h ->
-            name.text = h.name.ifEmpty { "(no name yet)" }     // the watch's card says the same
-            name.setTextColor(if (h.name.isEmpty()) Look.DIM else Look.BRIGHT)
-            stage.text = if (h.growth.isEmpty()) h.stage else "${h.stage}, ${h.growth}"
-            stomach.max = (h.stomachFull * 10).toInt().coerceAtLeast(1)
-            stomach.progress = (h.stomach * 10).toInt()
-            mood.text = h.mood
-            mood.setTextColor(if (h.moodNoticed) Look.WARN else Look.ACCENT)
-            bell.text = if (h.bell.isEmpty()) "" else "\uD83D\uDD14  ${h.bell}"
-            bell.visibility = if (h.bell.isEmpty()) View.GONE else View.VISIBLE
+            // With no pet here the shared code's lines about it mean nothing: put them away.
+            val pet = if (h.empty) View.GONE else View.VISIBLE
+            stomachRow.visibility = pet
+            journalCard.visibility = pet
+            if (h.empty) {
+                name.text = "Empty pasture"
+                name.setTextColor(Look.DIM)
+                stage.text = "Tap here to bring a pet"
+                bell.visibility = View.GONE
+            } else {
+                name.text = h.name.ifEmpty { "(no name yet)" }     // the watch's card says the same
+                name.setTextColor(if (h.name.isEmpty()) Look.DIM else Look.BRIGHT)
+                stage.text = if (h.growth.isEmpty()) h.stage else "${h.stage}, ${h.growth}"
+                stomach.max = (h.stomachFull * 10).toInt().coerceAtLeast(1)
+                stomach.progress = (h.stomach * 10).toInt()
+                mood.text = h.mood
+                mood.setTextColor(if (h.moodNoticed) Look.WARN else Look.ACCENT)
+                bell.text = if (h.bell.isEmpty()) "" else "🔔  ${h.bell}"
+                bell.visibility = if (h.bell.isEmpty()) View.GONE else View.VISIBLE
+                journal.text = h.journal
+            }
             counts.text = h.counts
-            counts.visibility = if (h.counts.isEmpty()) View.GONE else View.VISIBLE
+            counts.visibility = if (h.counts.isEmpty() || h.empty) View.GONE else View.VISIBLE
             here.text = h.here
             here.setTextColor(if (h.hereNoticed) Look.WARN else Look.TEXT)
-            journal.text = h.journal
         }
     }
 
@@ -185,7 +218,7 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
     }
 
     override fun line(text: String?, find: Boolean) {
-        if (text == null && previewing && !onCard) {
+        if (text == null && previewing && showing == HOME) {
             return
         }
         line.removeCallbacks(previewOver)
@@ -193,8 +226,8 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
         if (previewing) {
             line.postDelayed(previewOver, 61_000)
         }
-        // Only beside the pet: the line may hold a name, and the card has no place for it.
-        line.text = if (onCard) "" else text ?: ""
+        // Only beside the pet: the line may hold a name, and the other pages have no place for it.
+        line.text = if (showing != HOME) "" else text ?: ""
         line.setTextColor(if (find) Look.FIND else Look.ACCENT)
     }
 
@@ -210,5 +243,11 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
             ListenService.wifiHeldBack -> "Listening for Bluetooth only, since the phone restarted"
             else -> "Listening for Bluetooth only"
         }
+    }
+
+    private companion object {
+        const val HOME = 0
+        const val CARD = 1
+        const val MOVE = 2
     }
 }

@@ -39,6 +39,8 @@ class DietTab(private val activity: Activity) : Pet.Watcher {
     private val mealsBar = bar()
     private val leaning = ui.text(15f, Look.ACCENT)
     private val recent = ui.panel()
+    private val none = ui.noPet()
+    private val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
     val view: View = ui.scroll(ui.column().apply {
         addView(ui.text(22f, Look.BRIGHT).apply {
@@ -47,26 +49,29 @@ class DietTab(private val activity: Activity) : Pet.Watcher {
             setPadding(dp(4), dp(12), dp(4), dp(4))
         })
 
-        addView(ui.heading("This week"))
-        addView(ui.panel().apply {
-            addView(chart, LinearLayout.LayoutParams(ui.match, dp(190)))
-            addView(key.apply { setPadding(0, dp(8), 0, 0) })
-            addView(missing.apply { setPadding(0, dp(8), 0, 0) })
-        })
+        addView(none)
+        addView(content.apply {
+            addView(ui.heading("This week"))
+            addView(ui.panel().apply {
+                addView(chart, LinearLayout.LayoutParams(ui.match, dp(190)))
+                addView(key.apply { setPadding(0, dp(8), 0, 0) })
+                addView(missing.apply { setPadding(0, dp(8), 0, 0) })
+            })
 
-        addView(ui.heading("Growing up"))
-        addView(ui.panel().apply {
-            addView(stage)
-            addView(daysLine.apply { setPadding(0, dp(8), 0, dp(4)) })
-            addView(daysBar, LinearLayout.LayoutParams(ui.match, dp(8)))
-            addView(mealsLine.apply { setPadding(0, dp(10), 0, dp(4)) })
-            addView(mealsBar, LinearLayout.LayoutParams(ui.match, dp(8)))
-            addView(leaning.apply { setPadding(0, dp(10), 0, 0) })
-        })
+            addView(ui.heading("Growing up"))
+            addView(ui.panel().apply {
+                addView(stage)
+                addView(daysLine.apply { setPadding(0, dp(8), 0, dp(4)) })
+                addView(daysBar, LinearLayout.LayoutParams(ui.match, dp(8)))
+                addView(mealsLine.apply { setPadding(0, dp(10), 0, dp(4)) })
+                addView(mealsBar, LinearLayout.LayoutParams(ui.match, dp(8)))
+                addView(leaning.apply { setPadding(0, dp(10), 0, 0) })
+            })
 
-        addView(ui.heading("Recent finds"))
-        addView(recent)
-        addView(ui.para().apply { text = "Kinds of food only. Names are shown once and never kept." })
+            addView(ui.heading("Recent finds"))
+            addView(recent)
+            addView(ui.para().apply { text = "Kinds of food only. Names are shown once and never kept." })
+        })
     })
 
     private fun bar() = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -83,6 +88,11 @@ class DietTab(private val activity: Activity) : Pet.Watcher {
     fun stop() = Pet.watch(null)
 
     override fun changed() = Pet.diet { d ->
+        none.visibility = if (d.empty) View.VISIBLE else View.GONE
+        content.visibility = if (d.empty) View.GONE else View.VISIBLE
+        if (d.empty) {
+            return@diet
+        }
         chart.show(d)
 
         // Two to a line: a dot in the group's colour and its name.

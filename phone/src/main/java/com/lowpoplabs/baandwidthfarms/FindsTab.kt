@@ -116,6 +116,11 @@ class FindsTab(private val activity: Activity, private val showPet: () -> Unit) 
 
     private fun showDex(d: Pet.Dex) {
         body.removeAllViews()
+        if (d.empty) {
+            // The food-dex is the pet's own, and went with it.
+            body.addView(ui.noPet())
+            return
+        }
         body.addView(summary(d.tasted, if (d.complete) Look.ACCENT else Look.DIM))
         for ((title, foods) in listOf("Wi-Fi" to d.wifi, "Bluetooth" to d.bluetooth)) {
             body.addView(ui.heading(title))
@@ -157,6 +162,17 @@ class FindsTab(private val activity: Activity, private val showPet: () -> Unit) 
         })
         body.addView(ui.para().apply {
             text = "Silver at 3, gold at 10. Only the kind of place is kept, never its name."
+        })
+        body.addView(ui.heading("Travel"))
+        body.addView(ui.panel().apply {
+            for (r in b.travel) {
+                addView(badgeRow(TIER[r.tier.coerceIn(0, 3)], r.tier > 0, r.name, r.how))
+            }
+        })
+        body.addView(ui.para().apply {
+            text = "On foot: 10, 50 and 200 miles. Riding: 100, 1,000 and 5,000. All your pets count " +
+                "together. Only the distance is kept, never where. This phone does not measure " +
+                "distance yet."
         })
     }
 
@@ -269,7 +285,9 @@ class FindsTab(private val activity: Activity, private val showPet: () -> Unit) 
         }
 
         // The retiring line is the watch's button when the pet can retire, and otherwise says why not yet.
-        if (f.canRetire) {
+        if (f.empty) {
+            // No pet lives here to retire.
+        } else if (f.canRetire) {
             body.addView(ui.button(f.retiring) { askRetire(f.petName) }, ui.wide().apply { topMargin = dp(20) })
         } else {
             body.addView(ui.para().apply {
