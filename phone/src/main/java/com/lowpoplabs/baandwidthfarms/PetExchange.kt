@@ -86,11 +86,19 @@ class PetExchange(
         /*
          * How Android says a pairing is being done (BluetoothDevice's
          * EXTRA_PAIRING_VARIANT; only two of the numbers have public names).
-         * 3 is "consent": a bare yes or no with no code, which proves
-         * nothing about who is at the other end, and is not accepted.
+         * Only the kinds the exchange is meant to use are accepted: the
+         * owner types here the code the other device shows (0 and 1, as
+         * with the watch), or both show the same number and the owner
+         * agrees on both (2, as between two phones). Every other kind is
+         * refused, known or not: a bare yes or no with no code, a code
+         * shown here for the other side to type, anything out of band.
          */
         private const val NOT_SEEN = -1
-        private const val PAIRED_BY_CONSENT = 3
+        private val WITH_A_CODE = setOf(
+            BluetoothDevice.PAIRING_VARIANT_PIN,                    // 0
+            1,                                                      // a passkey typed here
+            BluetoothDevice.PAIRING_VARIANT_PASSKEY_CONFIRMATION,   // 2
+        )
 
         /** What must be allowed before calling: finding the other device, and connecting to it. */
         fun toCall() = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
@@ -306,7 +314,7 @@ class PetExchange(
                     if (called.bondState != BluetoothDevice.BOND_BONDED) {
                         return@post
                     }
-                    if (pairedHow == NOT_SEEN || pairedHow == PAIRED_BY_CONSENT) {
+                    if (pairedHow !in WITH_A_CODE) {
                         finish("The other device did not pair with a code, so it was not trusted and nothing " +
                             "was sent to it. Nothing has changed.")
                     } else {
