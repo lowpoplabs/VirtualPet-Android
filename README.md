@@ -8,8 +8,19 @@ repository. This project runs the same pet on an Android phone by building the
 watch's shared C code, not by rewriting it. It only listens: it never connects
 to, pairs with or probes anything it hears. By **LowPopLabs**.
 
-**Status:** early. There is no release to install yet; it builds from
-source. The pet itself is drawn by the shared code with LVGL, at the phone's
+<!-- lpl:links -->
+**[Download v0.1.0](https://github.com/lowpoplabs/VirtualPet-Android/releases/latest)** · **[Install](https://lowpoplabs.github.io/VirtualPet/#install-android)** · **[Changelog](CHANGELOG.md)** · **[Ko-fi](https://ko-fi.com/lowpoplabs)**
+<!-- /lpl:links -->
+
+**Status:** early. It has been tried on one phone. To install it, download
+the `.apk` file from the
+[newest release](https://github.com/lowpoplabs/VirtualPet-Android/releases/latest)
+on the phone and open it; the
+[install page](https://lowpoplabs.github.io/VirtualPet/#install-android) has
+the steps. It is not in the Play Store. Installing a newer release over an
+older one keeps the pet.
+
+The pet itself is drawn by the shared code with LVGL, at the phone's
 own size. The screens around it are the phone's own, five tabs along the
 bottom, with every word and number read from the shared code:
 
