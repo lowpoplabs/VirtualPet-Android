@@ -108,15 +108,17 @@ class SettingsActivity : Activity() {
 
         column.addView(heading("About and privacy", 16f))
         column.addView(body().apply {
-            text = "Your pet eats the Wi-Fi networks and Bluetooth devices this phone hears nearby. " +
-                "It only listens: it never connects to, pairs with or answers anything.\n\n" +
+            text = "Your pet eats the Wi-Fi networks and Bluetooth devices this phone hears nearby.\n\n" +
+                "Baandwidth Farms only listens, with one exception: while you have the exchange screen open on two of" +
+                " your own devices, they connect to each other over Bluetooth to move a pet and bring your farm level" +
+                ". It connects to nothing else, ever, and the listening itself never connects or pairs.\n\n" +
                 "It keeps what kind of food each thing was, its badges, and scrambled marks of the " +
                 "places it has settled in, which cannot be turned back into anything. It keeps no " +
                 "names and no addresses, and reads no position. Android asks for the Location " +
                 "permission before it lets any app hear Wi-Fi.\n\n" +
                 "The app has no permission to use the internet, so nothing can leave this phone, " +
                 "and it is left out of Android's backups.\n\n" +
-                "Tap the pet to pat it. Its card and its own settings are on the More tab."
+                "Tap the pet to pat it. Hold it for its card. Its settings are on the More tab."
         })
         about = body().apply { setTextColor(0xFF7A8290.toInt()) }
         column.addView(about)

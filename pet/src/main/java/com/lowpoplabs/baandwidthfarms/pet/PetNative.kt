@@ -61,4 +61,11 @@ internal object PetNative {
     external fun importParcel(data: ByteArray): Int
     external fun importAnswers(): IntArray
     external fun newEgg(): Boolean
+    external fun linkUuids(): Array<String>?
+    external fun linkStart(give: Boolean, caller: Boolean): Boolean
+    external fun linkIn(data: ByteArray)
+    external fun linkOut(cap: Int): ByteArray?
+    external fun linkRunning(): Boolean
+    external fun linkLost()
+    external fun linkEnd(): String
 }

@@ -3,10 +3,18 @@
 
     <!-- There is no permission for the internet, on purpose: the pet cannot send anything anywhere. -->
 
-    <!-- Bluetooth: listening only, and declared as never used to work out where the phone is. -->
+    <!-- Bluetooth: listening, and declared as never used to work out where the phone is. -->
     <uses-permission
         android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation" />
+
+    <!--
+        The one time it connects: while "Move or visit" is open on two of the owner's own
+        devices, they connect to each other to move a pet and bring the farm level. One
+        calls (connect) and, between two phones, one waits (advertise). Asked for only then.
+    -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
 
     <!-- Wi-Fi: Android will not hand over scan results without these, though no position is ever read. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />

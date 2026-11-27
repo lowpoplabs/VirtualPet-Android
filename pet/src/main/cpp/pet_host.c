@@ -24,6 +24,7 @@
 
 #include "lvgl.h"
 #include "pet_app.h"
+#include "pet_link.h"
 #include "pet_sense.h"
 #include "pet_sound.h"
 #include "pet_ui.h"
@@ -843,6 +844,153 @@ JNI(jboolean, newEgg)(JNIEnv *env, jobject self)
     LV_UNUSED(env);
     LV_UNUSED(self);
     return s_started && pet_app_new_egg();
+}
+
+/*
+ * The exchange with another device over a link (pet_link.h): the farms are
+ * joined both ways, and a pet moves if one side gives it. Kotlin carries the
+ * bytes over Bluetooth (PetExchange.kt) and knows nothing of what they say;
+ * the shared code here knows nothing of Bluetooth. One exchange at a time.
+ */
+static pet_link_t *s_link;
+static char s_link_name[PET_NAME_MAX];
+
+/* The three Bluetooth identifiers of the exchange, as the shared code names them: service, to the waiter, from the waiter. */
+JNI(jobjectArray, linkUuids)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    jobjectArray out = (*env)->NewObjectArray(env, 3, (*env)->FindClass(env, "java/lang/String"), NULL);
+    if (out) {
+        put(env, out, 0, PET_LINK_SERVICE_UUID);
+        put(env, out, 1, PET_LINK_TO_WAITER_UUID);
+        put(env, out, 2, PET_LINK_FROM_WAITER_UUID);
+    }
+    return out;
+}
+
+/*
+ * Begins an exchange on a link that has just come up. give: the owner chose
+ * to send this phone's pet. caller: this phone made the call. False if one
+ * cannot begin now (the pet is at this moment on its way to the farm).
+ */
+JNI(jboolean, linkStart)(JNIEnv *env, jobject self, jboolean give, jboolean caller)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    if (!s_started) {
+        return false;
+    }
+    free(s_link);
+    s_link = calloc(1, sizeof(*s_link));
+    if (!s_link) {
+        return false;
+    }
+    snprintf(s_link_name, sizeof(s_link_name), "%s", pet_app_pet()->name);
+    if (!pet_app_link_start(s_link, give, caller)) {
+        free(s_link);
+        s_link = NULL;
+        return false;
+    }
+    return true;
+}
+
+/* Bytes that arrived from the other device, in order. */
+JNI(void, linkIn)(JNIEnv *env, jobject self, jbyteArray data)
+{
+    LV_UNUSED(self);
+    if (!s_link || !data) {
+        return;
+    }
+    jsize len = (*env)->GetArrayLength(env, data);
+    jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
+    if (bytes) {
+        pet_app_link_in(s_link, (const uint8_t *)bytes, (size_t)len);
+        (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+    }
+}
+
+/* The next bytes to send, at most cap of them; null when there are none for now. */
+JNI(jbyteArray, linkOut)(JNIEnv *env, jobject self, jint cap)
+{
+    LV_UNUSED(self);
+    uint8_t piece[512];
+    if (!s_link || cap <= 0) {
+        return NULL;
+    }
+    size_t n = pet_link_out(s_link, piece, (size_t)cap < sizeof(piece) ? (size_t)cap : sizeof(piece));
+    jbyteArray out = n ? (*env)->NewByteArray(env, (jsize)n) : NULL;
+    if (out) {
+        (*env)->SetByteArrayRegion(env, out, 0, (jsize)n, (const jbyte *)piece);
+    }
+    memset(piece, 0, sizeof(piece));
+    return out;
+}
+
+/* True while the exchange is still under way. Once false, send what linkOut still holds and hang up. */
+JNI(jboolean, linkRunning)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    return s_link && pet_link_state(s_link) == PET_LINK_RUNNING;
+}
+
+/* The link has dropped. */
+JNI(void, linkLost)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    if (s_link) {
+        pet_link_lost(s_link);
+    }
+}
+
+/*
+ * Ends the exchange and says how it went, in the watch's words
+ * (pet_app_exchange_told() in the shared pet_app.c). The first letter is
+ * 's' if this phone's pet was sent, 'r' if one arrived, '-' otherwise.
+ */
+JNI(jstring, linkEnd)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    char text[128] = "-Nothing has changed.";
+    if (s_link) {
+        const char *who = s_link_name[0] ? s_link_name : "The pet";
+        const char *arrived = pet_app_pet()->name;
+        const char *say = "";
+        char mark = '-';
+        switch (pet_link_state(s_link)) {
+        case PET_LINK_DONE:
+            if (s_link->pet_sent) {
+                mark = 's';
+                snprintf(text, sizeof(text), "s%s has moved. This pasture is empty.", who);
+            } else if (s_link->pet_received) {
+                mark = 'r';
+                snprintf(text, sizeof(text), "r%s has arrived.", arrived[0] ? arrived : "A pet");
+            } else if (s_link->copy_dropped) {
+                say = "It had already arrived over there. The pet is there, once.";
+            } else {
+                say = s_link->joined ? "The farms are level." : "Nothing needed doing.";
+            }
+            break;
+        case PET_LINK_RUNNING:
+        case PET_LINK_LOST:        say = "The link dropped before the end. Nothing is lost: try again."; break;
+        case PET_LINK_NEWER:       say = "The other device is newer. Update this one first."; break;
+        case PET_LINK_OLDER:       say = "The other device is older. Update that one first."; break;
+        case PET_LINK_WRONG_REALM: say = "One of the two is a test build. They do not trade."; break;
+        case PET_LINK_NO_PET:      say = "No pet lives here to send."; break;
+        case PET_LINK_BOTH_GIVE:   say = "Both offered a pet. One at a time."; break;
+        case PET_LINK_OCCUPIED:    say = "A hatched pet lives where this one was going. Move or retire it first."; break;
+        case PET_LINK_REFUSED:     say = "The other device would not take it. Nothing has changed."; break;
+        default:                   say = "That was not a Baandwidth Farms exchange."; break;
+        }
+        if (say[0]) {
+            snprintf(text, sizeof(text), "%c%s", mark, say);
+        }
+        memset(s_link, 0, sizeof(*s_link));
+        free(s_link);
+        s_link = NULL;
+    }
+    return (*env)->NewStringUTF(env, text);
 }
 
 /*

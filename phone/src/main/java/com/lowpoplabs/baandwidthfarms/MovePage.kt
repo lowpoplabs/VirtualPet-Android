@@ -1,6 +1,7 @@
 package com.lowpoplabs.baandwidthfarms
 
 import android.app.AlertDialog
+import android.content.DialogInterface
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
@@ -17,14 +18,21 @@ import java.util.Locale
  * another, and the farm and badges are brought level whenever two devices
  * meet. It opens from the pet's card.
  *
- * On this phone the meeting is by a file, a parcel the shared code makes:
- * send it here, get the file to the other device however you like, and
- * receive it there. Nothing is connected to. A parcel holds the farm, the
- * badges and, when a pet is sent, the pet; never a habitat, and nothing of
- * what was heard.
+ * Two ways for two devices to meet:
  *
- * A pet leaves only once its file is written, closed and read back whole.
- * From then until another device has received it, the file is the pet.
+ * - Over Bluetooth (PetExchange). One waits and the other calls; the watch
+ *   always waits, a phone does either. This is the one time the app
+ *   connects to anything, and only while this page has been asked to.
+ * - By a file, a parcel the shared code makes: send it here, get the file to
+ *   the other phone however you like, and receive it there.
+ *
+ * Either way what passes is the farm, the badges and, when a pet is sent,
+ * the pet; never a habitat, and nothing of what was heard.
+ *
+ * Over Bluetooth a pet leaves only when the other device has said it holds
+ * it, saved. By a file it leaves only once the file is written, closed and
+ * read back whole, and from then until another device has received it, the
+ * file is the pet.
  */
 class MovePage(private val ui: Ui, private val close: () -> Unit, private val showPet: () -> Unit) {
 
@@ -33,12 +41,16 @@ class MovePage(private val ui: Ui, private val close: () -> Unit, private val sh
         const val SEND_PET = 41
         const val SEND_FARM = 42
         const val RECEIVE = 43
+        /* Android was asked to allow the Bluetooth exchange. */
+        const val ALLOW = 44
     }
 
     private fun dp(n: Int) = ui.dp(n)
 
     private val body = LinearLayout(ui.activity).apply { orientation = LinearLayout.VERTICAL }
     private var built: Pair<Boolean, String>? = null
+    private var exchange: PetExchange? = null
+    private var waitingToStart: Pair<Boolean, Boolean>? = null     // call or wait, and give or not, while Android asks
 
     val view: View = ui.scroll(ui.column().apply {
         addView(ui.text(16f, Look.DIM).apply {
@@ -71,60 +83,57 @@ class MovePage(private val ui: Ui, private val close: () -> Unit, private val sh
                 text = "The pasture is empty."
                 setPadding(dp(4), dp(8), dp(4), 0)
             })
-            body.addView(words("To bring a pet here, send it to a file on the other device and receive that " +
-                "file here. The same meeting brings the two farms level."))
+            body.addView(words("To bring a pet here, send it from the other device. The same meeting brings " +
+                "the two farms level."))
         } else {
             body.addView(words("A pet lives on one device at a time. The farm and badges are the same on all " +
                 "of them once they have met."))
         }
+
+        body.addView(ui.heading("Over Bluetooth"))
         body.addView(ui.para().apply {
-            text = "This phone meets another device by a file: send here, get the file to the other " +
-                "device, and receive it there. Nothing is connected to. The watch cannot take a file; " +
-                "moving a pet to or from the watch, over Bluetooth, is not built into the phone yet."
+            text = "One device waits and the other calls. The watch always waits; between two phones, " +
+                "either. Each time, Android asks you to pair with a six-digit code, which proves both " +
+                "are in your hands. Nothing else is ever connected to."
+        })
+        body.addView(ui.button("Call the other device") { choose(true, empty, name) }, ui.wide().apply { topMargin = dp(12) })
+        body.addView(ui.button("Wait for a call") { choose(false, empty, name) }, ui.wide().apply { topMargin = dp(10) })
+        body.addView(ui.para().apply {
+            text = "A pet leaves only when the other device has it safe. If the link drops, nothing is lost: " +
+                "try again."
         })
 
-        body.addView(ui.button("Receive from a file") { pick(RECEIVE, "") }, ui.wide().apply { topMargin = dp(16) })
+        body.addView(ui.heading("By a file"))
+        body.addView(ui.para().apply {
+            text = "Between two phones: send here, get the file to the other phone, and receive it there. " +
+                "Nothing is connected to. The watch cannot take a file."
+        })
+        body.addView(ui.button("Receive from a file") { pick(RECEIVE, "") }, ui.wide().apply { topMargin = dp(12) })
         body.addView(ui.para().apply {
             text = "Joins the other device's farm and badges into this one. A pet in the file moves in, " +
                 "if this pasture is empty or holds an unhatched egg."
         })
-
         body.addView(ui.button("Visit: send the farm to a file") { pick(SEND_FARM, "farm") },
-            ui.wide().apply { topMargin = dp(16) })
-        body.addView(ui.para().apply {
-            text = (if (empty) "" else "The pet stays here. ") +
-                "Receiving that file on another device brings its farm and badges level with this one."
-        })
-
-        if (empty) {
-            body.addView(words("Or start afresh here with an egg of the first generation.").apply {
-                setPadding(dp(4), dp(24), dp(4), 0)
-            })
-            body.addView(ui.button("A new egg...") { askEgg() }, ui.wide().apply { topMargin = dp(10) })
-        } else {
+            ui.wide().apply { topMargin = dp(12) })
+        if (!empty) {
             val who = name.ifEmpty { "the pet" }
-            body.addView(ui.button("Send $who to a file...") { askSend(name) }, ui.wide().apply { topMargin = dp(24) })
+            body.addView(ui.button("Send $who to a file...") { askSendFile(name) }, ui.wide().apply { topMargin = dp(12) })
             body.addView(ui.para().apply {
                 text = "It leaves when its file is written whole, and this pasture is then empty. Until " +
                     "another device has received the file, the file is the pet."
             })
+        }
+
+        if (empty) {
+            body.addView(ui.heading("Or start afresh"))
+            body.addView(words("An egg of the first generation, here."))
+            body.addView(ui.button("A new egg...") { askEgg() }, ui.wide().apply { topMargin = dp(10) })
         }
     }
 
     private fun words(text: String) = ui.text(15f, Look.TEXT).apply {
         this.text = text
         setPadding(dp(4), dp(8), dp(4), 0)
-    }
-
-    private fun askSend(name: String) {
-        val who = name.ifEmpty { "This pet" }
-        ui.hold(
-            "$who leaves this phone.", Look.WARN,
-            "It goes into a file that you choose a place for, and this pasture is then empty. Until " +
-                "another device has received that file, the file is the pet: keep it safe, and " +
-                "receive it on one device only.",
-            "Hold to send", "Keep it here"
-        ) { pick(SEND_PET, name) }
     }
 
     private fun askEgg() {
@@ -137,6 +146,114 @@ class MovePage(private val ui: Ui, private val close: () -> Unit, private val sh
             Pet.newEgg()
             showPet()
         }
+    }
+
+    /* ---- Over Bluetooth -------------------------------------------------------------- */
+
+    /* Visit, or send the pet across? Then on to the exchange. */
+    private fun choose(call: Boolean, empty: Boolean, name: String) {
+        if (exchange != null) {
+            return
+        }
+        if (empty) {
+            allowThen(call, false)
+            return
+        }
+        val who = name.ifEmpty { "the pet" }
+        AlertDialog.Builder(ui.activity)
+            .setTitle(if (call) "Call the other device" else "Wait for a call")
+            .setItems(arrayOf("Visit: bring the farms level", "Send $who across...")) { _, which ->
+                if (which == 0) {
+                    allowThen(call, false)
+                } else {
+                    ui.hold(
+                        "${name.ifEmpty { "This pet" }} leaves this phone.", Look.WARN,
+                        "It goes to the other device, and this pasture is then empty. It leaves only when " +
+                            "the other device has it safe.",
+                        "Hold to send", "Keep it here"
+                    ) { allowThen(call, true) }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun needs(call: Boolean) = if (call) PetExchange.toCall() else PetExchange.toWait()
+
+    private fun allowThen(call: Boolean, give: Boolean) {
+        if (PetExchange.allowed(ui.activity, needs(call))) {
+            begin(call, give)
+        } else {
+            waitingToStart = Pair(call, give)
+            ui.activity.requestPermissions(needs(call), ALLOW)
+        }
+    }
+
+    /** Android has asked the owner about the permissions the exchange needs. */
+    fun permissionsAnswered(request: Int) {
+        val wanted = waitingToStart
+        if (request != ALLOW || wanted == null) {
+            return
+        }
+        waitingToStart = null
+        if (PetExchange.allowed(ui.activity, needs(wanted.first))) {
+            begin(wanted.first, wanted.second)
+        } else {
+            say("Android has not allowed this app to use Bluetooth for the exchange (\"Nearby devices\"), " +
+                "so it cannot. Nothing has changed.")
+        }
+    }
+
+    private fun begin(call: Boolean, give: Boolean) {
+        val words = ui.text(15f, Look.TEXT).apply {
+            text = "Starting."
+            setPadding(dp(24), dp(16), dp(24), dp(4))
+        }
+        val showing = AlertDialog.Builder(ui.activity)
+            .setTitle(if (call) "Calling" else "Waiting for a call")
+            .setView(words)
+            .setCancelable(false)
+            .setNegativeButton("Stop", null)
+            .create()
+        val x = PetExchange(ui.activity.applicationContext, give) { step, text, movedPet ->
+            if (step == PetExchange.Step.ENDED) {
+                exchange = null
+                showing.dismiss()
+                built = null
+                if (movedPet) {
+                    showPet()
+                } else {
+                    read()
+                }
+                say(text)
+            } else {
+                words.text = text
+            }
+        }
+        exchange = x
+        // "Stop" asks the exchange to end; the words stay up until it has, and says how.
+        showing.setOnShowListener {
+            showing.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener { x.stop() }
+        }
+        showing.show()
+        if (call) {
+            x.call()
+        } else {
+            x.waitForCall()
+        }
+    }
+
+    /* ---- By a file ------------------------------------------------------------------- */
+
+    private fun askSendFile(name: String) {
+        val who = name.ifEmpty { "This pet" }
+        ui.hold(
+            "$who leaves this phone.", Look.WARN,
+            "It goes into a file that you choose a place for, and this pasture is then empty. Until " +
+                "another device has received that file, the file is the pet: keep it safe, and " +
+                "receive it on one device only.",
+            "Hold to send", "Keep it here"
+        ) { pick(SEND_PET, name) }
     }
 
     /* Asks Android's own file picker for somewhere to write, or something to read. */

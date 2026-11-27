@@ -157,6 +157,12 @@ class MainActivity : Activity() {
         petTab.fileChosen(requestCode, if (resultCode == RESULT_OK) data?.data else null)
     }
 
+    /* The answer to a permission the move page asked for. */
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        petTab.permissionsAnswered(requestCode)
+    }
+
     @Deprecated("Android 12 only; later versions use the callback registered in onCreate")
     override fun onBackPressed() = goBack()
 

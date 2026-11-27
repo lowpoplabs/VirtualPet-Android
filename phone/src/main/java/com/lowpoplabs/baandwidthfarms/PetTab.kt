@@ -166,6 +166,9 @@ class PetTab(private val activity: Activity) : Pet.Watcher {
     /** A file the owner picked for the move page (MovePage's request numbers); null if they picked none. */
     fun fileChosen(request: Int, file: Uri?) = move.fileChosen(request, file)
 
+    /** Android has asked the owner about a permission the move page wanted. */
+    fun permissionsAnswered(request: Int) = move.permissionsAnswered(request)
+
     override fun changed() {
         if (showing == CARD) {
             card.read()

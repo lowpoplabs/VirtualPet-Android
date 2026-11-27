@@ -5,8 +5,9 @@
 The phone version of [Baandwidth Farms](https://github.com/lowpoplabs/VirtualPet)
 (two a's: it is a pun on "baa"). The watch version lives in the VirtualPet
 repository. This project runs the same pet on an Android phone by building the
-watch's shared C code, not by rewriting it. It only listens: it never connects
-to, pairs with or probes anything it hears. By **LowPopLabs**.
+watch's shared C code, not by rewriting it. It only listens to what is
+around it; the one thing it ever connects to is another of your own devices,
+to move a pet (see Privacy). By **LowPopLabs**.
 
 <!-- lpl:links -->
 **[Download v0.1.0](https://github.com/lowpoplabs/VirtualPet-Android/releases/latest)** · **[Install](https://lowpoplabs.github.io/VirtualPet/#install-android)** · **[Changelog](CHANGELOG.md)** · **[Ko-fi](https://ko-fi.com/lowpoplabs)**
@@ -49,8 +50,14 @@ no position is read either way.
 
 ## Privacy
 
-- It only listens. It never connects to, pairs with or answers anything.
-  Scans are the phone's ordinary ones: unlike the watch's Wi-Fi scan, which
+- Baandwidth Farms only listens, with one exception: while you have the
+  exchange screen open on two of your own devices, they connect to each
+  other over Bluetooth to move a pet and bring your farm level. It connects
+  to nothing else, ever, and the listening itself never connects or pairs.
+- While a phone waits for that call it announces only that it is waiting,
+  with no name, and each exchange is paired afresh with a six-digit code.
+  The app asks Android to forget the pairing when the exchange ends.
+- Scans are the phone's ordinary ones: unlike the watch's Wi-Fi scan, which
   is silent, Android's sends the same probe it sends whenever the phone
   itself looks for networks.
 - It keeps what kind of food each thing was, badges, and scrambled 16-bit
@@ -172,7 +179,19 @@ without uninstalling, which loses their pet.
 ## Moving a pet, and one farm
 
 A pet lives on one device at a time. The pet's card (hold the pet, or tap
-its name) has "Move or visit":
+its name) has "Move or visit", with two ways for two devices to meet.
+
+**Over Bluetooth** (`PetExchange.kt`). One device waits and the other calls.
+The watch always waits; a phone can call a watch or a waiting phone, or wait
+for a phone. Each side chooses whether it only visits, which brings the two
+farms level, or sends its pet. Before a byte of the exchange passes, the link
+is paired with a six-digit code: the watch shows it and Android asks for it
+on the phone; between two phones Android shows the same number on both. A
+pet leaves only when the other device has said it holds it, saved, and a
+dropped link loses nothing. The bytes and the rules are the shared code's
+(`pet_link.h`); the phone only carries them.
+
+**By a file**, between two phones:
 
 - **Send the pet to a file.** It leaves once the file is written, closed
   and read back whole, and this phone's pasture is then empty: a fence with
@@ -190,8 +209,8 @@ Habitats stay on the device that learned them, and are never in a file.
 The file is a parcel made by the shared code, the same one the watch and
 the simulator use, so a pet can be passed to the watch project's simulator
 and back (`virtualpet_sim --receive`, `--send`). A test build's parcels are
-marked, and a test build and a release never trade. The watch itself cannot
-take a file: it moves a pet over Bluetooth, which this app does not do yet.
+marked, and a test build and a release never trade, by file or over
+Bluetooth. The watch cannot take a file.
 
 ## Dev log (the meal log)
 

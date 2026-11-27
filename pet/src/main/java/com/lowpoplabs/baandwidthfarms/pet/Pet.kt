@@ -481,6 +481,48 @@ object Pet {
     /** An egg of the first generation in an empty pasture. Ask the owner first. */
     fun newEgg() = act { PetNative.newEgg() }
 
+    /**
+     * The exchange with another device over a link: the shared code's half
+     * of it. It makes and reads the bytes; whoever carries them (Bluetooth)
+     * knows nothing of what they say. Use it only inside Pet.link { }.
+     */
+    object Link {
+        /** The Bluetooth identifiers of the exchange: the service, to the waiting side, from the waiting side. */
+        fun uuids(): Array<String> = PetNative.linkUuids() ?: emptyArray()
+
+        /** Begins on a link that has just come up. give: send this phone's pet. caller: this phone made the call. */
+        fun start(give: Boolean, caller: Boolean) = PetNative.linkStart(give, caller)
+
+        /** Bytes that arrived, in order. */
+        fun bytesIn(data: ByteArray) = PetNative.linkIn(data)
+
+        /** The next bytes to send, at most cap; null when there are none for now. */
+        fun bytesOut(cap: Int): ByteArray? = PetNative.linkOut(cap)
+
+        /** False once the exchange is over: send what bytesOut still holds, then hang up. */
+        fun running() = PetNative.linkRunning()
+
+        /** The link dropped. */
+        fun lost() = PetNative.linkLost()
+
+        /** Ends it. The words say how it went; moved is true if a pet left here or arrived. */
+        fun end(): Pair<String, Boolean> {
+            val said = PetNative.linkEnd()
+            return Pair(said.drop(1), said.startsWith("s") || said.startsWith("r"))
+        }
+    }
+
+    /** Runs work on the pet's thread, where alone the exchange may be touched. Nothing if the pet has not started. */
+    fun link(work: (Link) -> Unit) {
+        handler.post {
+            if (started) {
+                work(Link)
+                handler.removeCallbacks(loop)
+                loop.run()
+            }
+        }
+    }
+
     /** One network of a Wi-Fi scan. security: 0 open, 1 secured, 2 WPA3. */
     class Network(val address: ByteArray, val name: String, val security: Int, val rssi: Int, val mhz: Int)
 
