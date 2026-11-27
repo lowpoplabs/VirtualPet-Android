@@ -42,5 +42,5 @@ if ($Install) {
     $adb = Join-Path $sdk 'platform-tools\adb.exe'
     & $adb install -r $apk
     if ($LASTEXITCODE -ne 0) { throw "install failed: is the phone plugged in, with USB debugging allowed?" }
-    Write-Host 'installed: open "Baandwidth Farms" on the phone'
+    Write-Host 'installed: open "Baandwidth Farms test" on the phone (an app of its own, beside any release)'
 }

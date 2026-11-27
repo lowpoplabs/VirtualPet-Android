@@ -69,7 +69,19 @@ android {
     }
 
     buildTypes {
+        debug {
+            /*
+             * The test build is an app of its own, "Baandwidth Farms test", with
+             * its own pet. Android will not put a build signed with one key over
+             * a build signed with another, so without this a test build could
+             * only replace the release by uninstalling it, which ends the pet.
+             */
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+            manifestPlaceholders["appLabel"] = "Baandwidth Farms test"
+        }
         release {
+            manifestPlaceholders["appLabel"] = "Baandwidth Farms"
             // Left as written: the app is small, and the C code is called by name.
             isMinifyEnabled = false
             if (canSign) {

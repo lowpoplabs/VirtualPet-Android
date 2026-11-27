@@ -89,6 +89,13 @@ downloads. Gradle fetches itself, and the first build fetches the NDK
 The second also installs the app on a phone plugged in with USB debugging
 switched on. The app's version is in `version.txt`.
 
+What these build is the test build. It is an app of its own, "Baandwidth
+Farms test" (`com.lowpoplabs.baandwidthfarms.test`), with its own pet, and
+sits beside a release on the same phone without touching it: Android will
+not put a build signed with one key over a build signed with another. Once
+allowed to listen it runs its own listener, so remove it when done if the
+release is listening too.
+
 The first build also downloads LVGL, at the version the watch project's
 simulator names (`VirtualPet/sim/CMakeLists.txt`), so the two cannot drift
 apart: moving the submodule's pin moves LVGL with it.
