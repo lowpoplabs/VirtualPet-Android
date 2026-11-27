@@ -161,8 +161,9 @@ class MovePage(private val ui: Ui, private val close: () -> Unit, private val sh
         }
         val who = name.ifEmpty { "the pet" }
         AlertDialog.Builder(ui.activity)
-            .setTitle(if (call) "Call the other device" else "Wait for a call")
-            .setItems(arrayOf("Visit: bring the farms level", "Send $who across...")) { _, which ->
+            // A question, so that it is not taken for the calling or the waiting having begun.
+            .setTitle(if (call) "Choose one to start calling" else "Choose one to start waiting")
+            .setItems(arrayOf("Visit: only bring the farms level", "Send $who across...")) { _, which ->
                 if (which == 0) {
                     allowThen(call, false)
                 } else {
