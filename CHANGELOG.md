@@ -4,6 +4,49 @@ All notable changes to Baandwidth Farms for Android (a virtual pet that eats the
 Bluetooth it hears nearby, by LowPopLabs). The version is in `version.txt`. Each entry also
 says which version of the watch project's shared pet code it was built with.
 
+## 0.2.0 - 2026-11-27
+
+Shared pet code: 0.4.18.
+
+### Added
+- **Pastures.** A pet lives on one device at a time and can move between your devices: a
+  watch and any number of phones. The farm, the food-dex, the badges and the places are
+  one collection, brought level whenever two of your devices meet. It is all under
+  **Move or visit**, on the pet's card.
+  - **Over Bluetooth**, to the watch or to another phone. One device waits and the other
+    calls; the watch always waits, so with the watch the phone calls, also when the pet is
+    coming from the watch. Each time, Android asks you to pair with a six-digit code,
+    which proves both devices are in your hands, and the pairing is forgotten again when
+    the exchange ends. A **visit** only brings the farms level; **sending** moves the pet.
+    A pet leaves only when the other device has it safe: if the link drops, nothing is
+    lost.
+  - **By a file**, for when Bluetooth will not do: send the pet or the farm to a file,
+    carry it across yourself, and receive it on the other device.
+  - **An empty pasture.** A device whose pet has moved away says so on every tab; a
+    pet can be brought to it, or a new egg started.
+  - A hatched pet is never overwritten by an arriving one, the same pet cannot arrive
+    twice, and test builds and released builds never trade with each other.
+- **Distance badges**, on the Badges page with the watch's others. The phone does not
+  measure distance yet, so here they are only ever brought over from the watch.
+
+### Changed
+- **The privacy promise has one exception, and says so.** Baandwidth Farms only listens,
+  with one exception: while you have the exchange screen open on two of your own devices,
+  they connect to each other over Bluetooth to move a pet and bring your farm level. It
+  connects to nothing else, ever, and the listening itself never connects or pairs.
+- **Two new permissions**, asked for only when you first use Move or visit over
+  Bluetooth: connecting to a Bluetooth device, and being found by one. There is still no
+  internet permission.
+- **The save has a new format.** A pet from 0.1.0 is kept when you update. Going back to
+  0.1.0 afterwards is not possible without starting a new egg.
+- An exchange with the watch needs watch firmware 0.4.18 or later.
+
+### Known limits
+- Bluetooth exchanges were tried between two Galaxy S22+ phones on Android 16, and
+  between one of them and the watch, with test builds. Other phones may pair differently.
+- A dropped link in the middle of an exchange has not been watched on real devices, only
+  in the shared code's own tests.
+
 ## 0.1.0 - 2026-11-26
 
 Shared pet code: 0.4.15.

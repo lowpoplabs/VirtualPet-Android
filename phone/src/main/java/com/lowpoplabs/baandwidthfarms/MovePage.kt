@@ -92,12 +92,12 @@ class MovePage(private val ui: Ui, private val close: () -> Unit, private val sh
 
         body.addView(ui.heading("Over Bluetooth"))
         body.addView(ui.para().apply {
-            text = "One device waits and the other calls. The watch always waits; between two phones, " +
-                "either. Each time, Android asks you to pair with a six-digit code, which proves both " +
+            text = "One device waits and the other calls. The watch always waits, so with the watch " +
+                "this phone calls, also when the pet is coming from the watch. Between two phones, either. Each time, Android asks you to pair with a six-digit code, which proves both " +
                 "are in your hands. Nothing else is ever connected to."
         })
         body.addView(ui.button("Call the other device") { choose(true, empty, name) }, ui.wide().apply { topMargin = dp(12) })
-        body.addView(ui.button("Wait for a call") { choose(false, empty, name) }, ui.wide().apply { topMargin = dp(10) })
+        body.addView(ui.button("Wait for a call from a phone") { choose(false, empty, name) }, ui.wide().apply { topMargin = dp(10) })
         body.addView(ui.para().apply {
             text = "A pet leaves only when the other device has it safe. If the link drops, nothing is lost: " +
                 "try again."

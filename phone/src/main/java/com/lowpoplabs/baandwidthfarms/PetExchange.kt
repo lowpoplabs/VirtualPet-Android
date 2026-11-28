@@ -81,6 +81,7 @@ class PetExchange(
         private const val WAIT_MS = 3 * 60 * 1000L       // for the other device to turn up, as the watch waits
         private const val PAIR_MS = 2 * 60 * 1000L       // for the code to be typed
         private const val RETRY_MS = 700L
+        private const val EARLY_MAX = 8192               // a parcel and its wrapping, with room to spare
         private val NOTIFY_SWITCH = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
         /*
@@ -127,6 +128,10 @@ class PetExchange(
     private var finishing = false
     private var nothing = "Nothing has changed."
 
+    // What the other side said before this one had begun. Touched on the pet's thread only.
+    private val early = ArrayList<ByteArray>()
+    private var earlyBytes = 0
+
     // Calling
     private var scanner: BluetoothLeScanner? = null
     private var gatt: BluetoothGatt? = null
@@ -165,7 +170,7 @@ class PetExchange(
             main.postDelayed(gaveUp, WAIT_MS)
             tell(Step.LOOKING, "Looking for the other device.\n\nOn the watch: hold the pet for its card, then " +
                 "\"Move or visit\", and choose to visit or to send.\n\nOn a phone: \"Move or visit\", then " +
-                "\"Wait for a call\".", false)
+                "\"Wait for a call from a phone\".", false)
         }
     }
 
@@ -352,6 +357,15 @@ class PetExchange(
         Pet.link { l ->
             val ok = !over && l.start(give, true)
             started = ok
+            // Anything said while the pairing was still being proven is heard now, in its order.
+            for (b in early) {
+                if (ok) {
+                    l.bytesIn(b)
+                }
+                b.fill(0)
+            }
+            early.clear()
+            earlyBytes = 0
             main.post {
                 main.removeCallbacks(pairedTooLate)
                 if (!ok) {
@@ -587,11 +601,20 @@ class PetExchange(
 
     private fun heard(bytes: ByteArray) {
         Pet.link { l ->
-            // Nothing is listened to before the exchange has begun, which waits for the pairing with a code.
-            if (started && !over) {
+            // Nothing reaches the shared code before the exchange has begun, which waits for the pairing
+            // with a code. Until then the bytes are only kept, a parcel's worth at most: dropping them
+            // would leave a hole in the stream, which can only end as "not an exchange".
+            if (over) {
+                bytes.fill(0)
+            } else if (started) {
                 l.bytesIn(bytes)
+                bytes.fill(0)
+            } else if (earlyBytes + bytes.size <= EARLY_MAX) {
+                early.add(bytes)
+                earlyBytes += bytes.size
+            } else {
+                bytes.fill(0)
             }
-            bytes.fill(0)
             main.post { pump() }
         }
     }

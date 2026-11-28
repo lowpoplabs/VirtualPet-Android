@@ -64,5 +64,3 @@ foreach(test food_test pet_core_test pet_brain_test pet_growth_test pet_days_tes
     target_link_libraries(${test} PRIVATE pet_app m)
     set_target_properties(${test} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 endforeach()
-# 0.4.17's pet_days_test.c uses a function no header declares: see shared_test_fix.h.
-target_compile_options(pet_days_test PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/shared_test_fix.h)
