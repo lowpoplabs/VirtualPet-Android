@@ -757,7 +757,8 @@ object Pet {
             if (mirroring) {
                 // A picture only: drawn while in sight, and not run at all out of it.
                 if (visible) {
-                    handler.postDelayed(this, PetNative.tick().coerceIn(5, 16).toLong())
+                    // No oftener than the mirror draws (25 times a second, set in pet_host.c).
+                    handler.postDelayed(this, PetNative.tick().coerceIn(20, 40).toLong())
                 }
                 return
             }

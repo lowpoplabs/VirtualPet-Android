@@ -442,7 +442,8 @@ JNI(void, shown)(JNIEnv *env, jobject self, jboolean visible)
  */
 
 #define LOOK_NUMBERS 9      /* away, stage, form, underfed, mood, action, stomach in percent, stages, forms */
-#define LOOK_WORDS   4      /* name, "juvenile Grazer", the mood in a word, what the bell is about */
+#define MIRROR_FRAME_MS 40
+#define LOOK_WORDS   4     /* name, "juvenile Grazer", the mood in a word, what the bell is about */
 
 static void put(JNIEnv *env, jobjectArray list, int i, const char *text);
 
@@ -492,6 +493,8 @@ JNI(void, mirrorStart)(JNIEnv *env, jobject self, jint size)
     }
     s_mirror = true;
     screen_begin(size);
+    /* A watch's battery is small: the pet is drawn 25 times a second there, not 60. */
+    lv_timer_set_period(lv_display_get_refr_timer(lv_display_get_default()), MIRROR_FRAME_MS);
 
     lv_obj_t *scr = lv_screen_active();
     lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
