@@ -13,7 +13,7 @@ internal object PetNative {
     }
 
     external fun sharedVersion(): String
-    external fun start(dir: String, version: String, size: Int, demo: Boolean, test: Boolean)
+    external fun start(dir: String, version: String, size: Int, demo: Boolean, test: Boolean, towers: Boolean)
     external fun tick(): Int
     external fun setPower(percent: Int, charging: Boolean)
     external fun shown(visible: Boolean)
@@ -33,6 +33,7 @@ internal object PetNative {
     external fun mealLogDelete()
     external fun mealLogOn(): Boolean
     external fun wifiEnd()
+    external fun tower(id: ByteArray, kind: Int, rssi: Int, inUse: Boolean, band: Int)
     external fun bleDevice(
         address: ByteArray, name: String, company: Int, payload: ByteArray?, appearance: Int,
         uuids: IntArray, svcUuid: Int, svcByte: Int, rssi: Int

@@ -122,7 +122,10 @@ class FindsTab(private val activity: Activity, private val showPet: () -> Unit) 
             return
         }
         body.addView(summary(d.tasted, if (d.complete) Look.ACCENT else Look.DIM))
-        for ((title, foods) in listOf("Wi-Fi" to d.wifi, "Bluetooth" to d.bluetooth)) {
+        for ((title, foods) in listOf("Wi-Fi" to d.wifi, "Bluetooth" to d.bluetooth, "Towers" to d.towers)) {
+            if (foods.isEmpty()) {
+                continue    // no towers on this device, and none eaten anywhere else
+            }
             body.addView(ui.heading(title))
             body.addView(ui.panel().apply {
                 for (f in foods) {
@@ -173,6 +176,16 @@ class FindsTab(private val activity: Activity, private val showPet: () -> Unit) 
             text = "On foot: 10, 50 and 200 miles. Riding: 100, 1,000 and 5,000. All your pets count " +
                 "together. Only the distance is kept, never where. This phone does not measure " +
                 "distance yet."
+        })
+        body.addView(ui.heading("Towers"))
+        body.addView(ui.panel().apply {
+            for (r in b.towers) {
+                addView(badgeRow(TIER[r.tier.coerceIn(0, 3)], r.tier > 0, r.name, r.how))
+            }
+        })
+        body.addView(ui.para().apply {
+            text = "Silver at 1,000, gold at 5,000. All your pets count together. Only the count is " +
+                "kept, never which towers."
         })
     }
 

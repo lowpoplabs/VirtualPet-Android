@@ -169,7 +169,8 @@ class PetExchange(
             nothing = "No waiting device was found. Nothing has changed."
             main.postDelayed(gaveUp, WAIT_MS)
             tell(Step.LOOKING, "Looking for the other device.\n\nOn the watch: hold the pet for its card, then " +
-                "\"Move or visit\", and choose to visit or to send.\n\nOn a phone: \"Move or visit\", then " +
+                "\"Move or visit\", and tap its button: \"Visit\", \"Visit or receive a pet\", \"Wait for a pet\", " +
+                "or \"Hold to send\" with the pet's name.\n\nOn a phone: \"Move or visit\", then " +
                 "\"Wait for a call from a phone\".", false)
         }
     }
@@ -210,7 +211,7 @@ class PetExchange(
                 finish("This phone cannot wait for a call. Nothing has changed.")
                 return@begin
             }
-            nothing = "Nobody called. Nothing has changed."
+            nothing = "The other device did not call in three minutes. Nothing has changed."
             main.postDelayed(gaveUp, WAIT_MS)
         }
     }
@@ -260,11 +261,11 @@ class PetExchange(
                 if (result.device.bondState != BluetoothDevice.BOND_NONE) {
                     // An old pairing proves nothing about this connection, and no code would be asked for.
                     forget(result.device)
-                    finish("This phone still remembers a pairing with that device from an earlier exchange. " +
+                    finish("This phone still remembers a pairing with that device from an earlier move or visit. " +
                         "Remove it under the phone's Bluetooth settings, then try again. Nothing has changed.")
                     return@post
                 }
-                nothing = "The link dropped before the exchange began. Nothing has changed."
+                nothing = "The link dropped before anything was sent. Nothing has changed."
                 deadline = SystemClock.elapsedRealtime() + PAIR_MS
                 peer = result.device
                 watchPairing()
@@ -428,7 +429,7 @@ class PetExchange(
                     return@post
                 }
                 if (hear == null || switch == null || write == null) {
-                    finish("That device is not offering a Baandwidth Farms exchange. Nothing has changed.")
+                    finish("That device is not waiting for a Baandwidth Farms move or visit. Nothing has changed.")
                     return@post
                 }
                 // Ask to hear the other side's half. The watch begins once this is on and the code was right.
@@ -514,7 +515,7 @@ class PetExchange(
                     peer = device
                     stopSaying()
                     main.removeCallbacks(gaveUp)
-                    nothing = "The link dropped before the exchange began. Nothing has changed."
+                    nothing = "The link dropped before anything was sent. Nothing has changed."
                     deadline = SystemClock.elapsedRealtime() + PAIR_MS
                     main.postDelayed(pairedTooLate, PAIR_MS)
                     pairing()

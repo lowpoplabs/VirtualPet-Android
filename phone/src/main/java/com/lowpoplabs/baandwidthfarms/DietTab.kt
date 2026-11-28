@@ -97,7 +97,8 @@ class DietTab(private val activity: Activity) : Pet.Watcher {
 
         // Two to a line: a dot in the group's colour and its name.
         key.removeAllViews()
-        for (pair in d.groups.indices.chunked(2)) {
+        // A group with no name is one to leave out: towers, on a device that hears none.
+        for (pair in d.groups.indices.filter { d.groups[it].isNotEmpty() }.chunked(2)) {
             key.addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 for (g in pair) {

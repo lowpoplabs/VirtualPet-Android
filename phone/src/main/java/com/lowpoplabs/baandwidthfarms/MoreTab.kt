@@ -162,6 +162,7 @@ class MoreTab(
         status.text = when {
             ListenService.problem.isNotEmpty() -> ListenService.problem
             !on -> "Not listening, so the pet has nothing to eat."
+            ListenService.towersOn -> "Listening for Bluetooth, Wi-Fi and phone towers."
             ListenService.wifiOn -> "Listening for Bluetooth and Wi-Fi."
             ListenService.wifiHeldBack -> "Listening for Bluetooth only, since the phone restarted."
             else -> "Listening for Bluetooth only."

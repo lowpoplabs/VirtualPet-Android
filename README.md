@@ -32,9 +32,10 @@ bottom, with every word and number read from the shared code:
 - **Finds:** the food-dex, badges, places and the farm.
 - **More:** the pet's settings and the phone's.
 
-The pet is saved between runs. Once allowed, it listens for Bluetooth and
-Wi-Fi in the background and eats what it hears, and starts listening again
-by itself after the phone restarts or the app is updated.
+The pet is saved between runs. Once allowed, it listens for Bluetooth,
+Wi-Fi and mobile phone towers in the background and eats what it hears, and
+starts listening again by itself after the phone restarts or the app is
+updated.
 
 Not yet watched: a whole night with the phone asleep, and the pet telling
 that it is being carried or driven about. See also "Known limits" in the
@@ -66,10 +67,15 @@ no position is read either way.
   eaten and then wiped.
 - Addresses are used in memory only: for a salted hash, so nothing is eaten
   twice in a day, and to make the prints.
+- Towers are not scanned for: the phone's own radio hears them anyway, and
+  the app asks it what it hears. What tells one tower from another is
+  treated as an address is: used in memory for the same salted hash, and
+  never stored or logged. Only how many towers were eaten is kept, never
+  which.
 - The app has no internet permission, so it cannot send anything anywhere,
   and Android's backup is switched off for it.
-- Android will not let any app hear Wi-Fi without the Location permission.
-  No position is read. Bluetooth is declared as never used for location.
+- Android will not let any app hear Wi-Fi or towers without the Location
+  permission. No position is read. Bluetooth is declared as never used for location.
 
 ## Layout
 
@@ -220,7 +226,9 @@ It is off unless you turn it on, and while it is off nothing is logged at
 all. Turned on, the phone writes `foodlog.csv` in the app's private folder:
 one row a meal, with the time, the kind of food, its value and the signal
 strength, a battery row every ten minutes, and after each Wi-Fi scan a
-`scan` row counting the networks heard and eaten on each band. **Unlike the watch's, it never holds names, and
+`scan` row counting the networks heard and eaten on each band and the towers
+since the scan before. A tower's row gives its generation, its band and
+whether it is the one in use, and nothing that says which tower. **Unlike the watch's, it never holds names, and
 never any addresses.**
 
 The file has the watch's columns, so the watch project's tools read it:

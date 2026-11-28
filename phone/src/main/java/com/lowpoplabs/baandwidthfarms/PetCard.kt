@@ -56,7 +56,7 @@ class PetCard(private val ui: Ui, private val close: () -> Unit, private val ope
         addView(ui.button("Move or visit") { openMove() }, ui.wide().apply { topMargin = ui.dp(20) })
         addView(ui.para().apply {
             text = "A pet lives on one device at a time. Move it to another of your devices, or " +
-                "bring their farms level."
+                "visit to share the farm and badges."
         })
     }
 
@@ -129,10 +129,13 @@ class PetCard(private val ui: Ui, private val close: () -> Unit, private val ope
 
     private fun chooseFavourite() {
         val c = card ?: return
+        val choices = c.favourites
         AlertDialog.Builder(ui.activity)
             .setTitle("Favourite food")
-            .setSingleChoiceItems(c.favourites.toTypedArray(), c.favourite) { dialog, which ->
-                Pet.setFavourite(which)
+            .setSingleChoiceItems(
+                choices.map { it.second }.toTypedArray(), choices.indexOfFirst { it.first == c.favourite }
+            ) { dialog, which ->
+                Pet.setFavourite(choices[which].first)
                 dialog.dismiss()
             }
             .setNegativeButton("Cancel", null)

@@ -48,7 +48,7 @@ class MovePage(private val ui: Ui, private val close: () -> Unit, private val sh
     private fun dp(n: Int) = ui.dp(n)
 
     private val body = LinearLayout(ui.activity).apply { orientation = LinearLayout.VERTICAL }
-    private var built: Pair<Boolean, String>? = null
+    private var built: Triple<Boolean, String, Boolean>? = null
     private var exchange: PetExchange? = null
     private var waitingToStart: Pair<Boolean, Boolean>? = null     // call or wait, and give or not, while Android asks
 
@@ -69,35 +69,36 @@ class MovePage(private val ui: Ui, private val close: () -> Unit, private val sh
     /** Reads again whether a pet lives here, and lays the page out for that. */
     fun read() = Pet.home { h ->
         // Built only when what it says would change, so a finger on a button is not lost.
-        val now = Pair(h.empty, h.name)
+        val now = Triple(h.empty, h.name, h.egg)
         if (now != built) {
             built = now
-            build(h.empty, h.name)
+            build(h.empty, h.name, h.egg)
         }
     }
 
-    private fun build(empty: Boolean, name: String) {
+    private fun build(empty: Boolean, name: String, egg: Boolean) {
         body.removeAllViews()
         if (empty) {
             body.addView(ui.text(18f, Look.ACCENT).apply {
                 text = "The pasture is empty."
                 setPadding(dp(4), dp(8), dp(4), 0)
             })
-            body.addView(words("To bring a pet here, send it from the other device. The same meeting brings " +
-                "the two farms level."))
+            body.addView(words("To bring a pet here, send it from the other device. The farm and badges are " +
+                "shared at the same time."))
         } else {
-            body.addView(words("A pet lives on one device at a time. The farm and badges are the same on all " +
-                "of them once they have met."))
+            body.addView(words("A pet lives on one device at a time. A visit shares the farm and badges, and " +
+                "the pet stays."))
         }
 
         body.addView(ui.heading("Over Bluetooth"))
         body.addView(ui.para().apply {
-            text = "One device waits and the other calls. The watch always waits, so with the watch " +
-                "this phone calls, also when the pet is coming from the watch. Between two phones, either. Each time, Android asks you to pair with a six-digit code, which proves both " +
-                "are in your hands. Nothing else is ever connected to."
+            text = "With the watch: start on the watch, which waits, then tap \"Call the other device\" " +
+                "here. That holds whichever way the pet is going. Between two phones, either can wait.\n\n" +
+                "Each time, Android asks you to pair with a six-digit code, which proves both are in your " +
+                "hands. Nothing else is ever connected to."
         })
-        body.addView(ui.button("Call the other device") { choose(true, empty, name) }, ui.wide().apply { topMargin = dp(12) })
-        body.addView(ui.button("Wait for a call from a phone") { choose(false, empty, name) }, ui.wide().apply { topMargin = dp(10) })
+        body.addView(ui.button("Call the other device") { choose(true, empty, name, egg) }, ui.wide().apply { topMargin = dp(12) })
+        body.addView(ui.button("Wait for a call from a phone") { choose(false, empty, name, egg) }, ui.wide().apply { topMargin = dp(10) })
         body.addView(ui.para().apply {
             text = "A pet leaves only when the other device has it safe. If the link drops, nothing is lost: " +
                 "try again."
@@ -113,7 +114,7 @@ class MovePage(private val ui: Ui, private val close: () -> Unit, private val sh
             text = "Joins the other device's farm and badges into this one. A pet in the file moves in, " +
                 "if this pasture is empty or holds an unhatched egg."
         })
-        body.addView(ui.button("Visit: send the farm to a file") { pick(SEND_FARM, "farm") },
+        body.addView(ui.button("Send the farm and badges to a file") { pick(SEND_FARM, "farm") },
             ui.wide().apply { topMargin = dp(12) })
         if (!empty) {
             val who = name.ifEmpty { "the pet" }
@@ -150,8 +151,12 @@ class MovePage(private val ui: Ui, private val close: () -> Unit, private val sh
 
     /* ---- Over Bluetooth -------------------------------------------------------------- */
 
-    /* Visit, or send the pet across? Then on to the exchange. */
-    private fun choose(call: Boolean, empty: Boolean, name: String) {
+    /*
+     * Visit, or send the pet to the other device? A phone that holds only an
+     * unhatched egg can also be sent a pet, and its first choice says so; a
+     * hatched pet cannot be given a companion, so there it is a plain visit.
+     */
+    private fun choose(call: Boolean, empty: Boolean, name: String, egg: Boolean) {
         if (exchange != null) {
             return
         }
@@ -163,7 +168,9 @@ class MovePage(private val ui: Ui, private val close: () -> Unit, private val sh
         AlertDialog.Builder(ui.activity)
             // A question, so that it is not taken for the calling or the waiting having begun.
             .setTitle(if (call) "Choose one to start calling" else "Choose one to start waiting")
-            .setItems(arrayOf("Visit: only bring the farms level", "Send $who across...")) { _, which ->
+            .setItems(
+                arrayOf(if (egg) "Visit, or receive a pet" else "Visit", "Send $who to the other device...")
+            ) { _, which ->
                 if (which == 0) {
                     allowThen(call, false)
                 } else {
@@ -200,7 +207,7 @@ class MovePage(private val ui: Ui, private val close: () -> Unit, private val sh
         if (PetExchange.allowed(ui.activity, needs(wanted.first))) {
             begin(wanted.first, wanted.second)
         } else {
-            say("Android has not allowed this app to use Bluetooth for the exchange (\"Nearby devices\"), " +
+            say("Android has not allowed this app to use Bluetooth for a move or visit (\"Nearby devices\"), " +
                 "so it cannot. Nothing has changed.")
         }
     }
@@ -292,23 +299,23 @@ class MovePage(private val ui: Ui, private val close: () -> Unit, private val sh
                 }
             }
             SEND_FARM -> Pet.send(file, false) { problem ->
-                say(problem ?: ("The farm and badges are in the file. Receive it on the other device to bring " +
-                    "that one level with this.\n\nTo bring this one level with that one, send its " +
-                    "farm back the same way."))
+                say(problem ?: ("The farm and badges are in the file. Receive it on the other device so that " +
+                    "one has the same.\n\nFor this one to have what that one has, send its farm and " +
+                    "badges back the same way."))
             }
             RECEIVE -> Pet.receive(file) { answer ->
                 if (answer == Pet.Arrival.PET_ARRIVED) {
                     showPet()
                 }
                 say(when (answer) {
-                    Pet.Arrival.PET_ARRIVED -> "The pet has arrived, and the farms are joined.\n\nDelete the " +
+                    Pet.Arrival.PET_ARRIVED -> "The pet has arrived, with the farm and badges.\n\nDelete the " +
                         "file now: the pet lives here, and the file must not be received anywhere else."
                     Pet.Arrival.FARMS_LEVEL -> "The other device's farm and badges are joined into this one."
                     Pet.Arrival.DAMAGED -> "That is not a Baandwidth Farms parcel, or it did not arrive whole. " +
                         "Nothing changed."
                     Pet.Arrival.NEWER -> "That was made by a newer version. Update this phone first. Nothing changed."
                     Pet.Arrival.WRONG_REALM -> "That came from a test build and this is the real app, or the " +
-                        "other way about. The two never trade. Nothing changed."
+                        "other way about. A test build and a real one never share. Nothing changed."
                     Pet.Arrival.OCCUPIED -> "A hatched pet lives here. Move or retire it first. Nothing changed."
                     Pet.Arrival.SAME_PET -> "That pet already lives here. Nothing changed."
                     Pet.Arrival.UNREADABLE -> "The file could not be read. Nothing changed."

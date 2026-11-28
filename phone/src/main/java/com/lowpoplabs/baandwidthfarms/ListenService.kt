@@ -30,13 +30,15 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelUuid
 import android.os.SystemClock
+import android.telephony.CellInfo
+import android.telephony.TelephonyManager
 import com.lowpoplabs.baandwidthfarms.pet.Pet
 
 /*
  * The pet's ears. It listens, and nothing else: it never connects to, pairs
  * with or answers anything it hears, and it writes nothing down. What it
- * hears goes straight to the pet (Pet.heardWifi, Pet.heardBluetooth), which
- * keeps only the kind of food each thing was.
+ * hears goes straight to the pet (Pet.heardWifi, Pet.heardBluetooth,
+ * Pet.heardTowers), which keeps only the kind of food each thing was.
  *
  * How to listen with the screen off was worked out with Pet Listener, the
  * test app in VirtualPet/android/listener, on a Galaxy S22+:
@@ -52,6 +54,11 @@ import com.lowpoplabs.baandwidthfarms.pet.Pet
  *   inside the two.
  * - A timer does not fire while the phone sleeps, but filtered Bluetooth
  *   results still arrive, so the jobs that must go on hang from those.
+ * - Mobile phone towers are not scanned for at all: the phone's own radio
+ *   hears them anyway, and is asked what it hears each time Wi-Fi is asked
+ *   for. Android answers only with the Location permission and with
+ *   Location switched on, as for Wi-Fi; no position is read. A phone with
+ *   no SIM still reports towers.
  */
 class ListenService : Service() {
 
@@ -104,6 +111,9 @@ class ListenService : Service() {
         @Volatile var wifiNetworks = -1; private set       // in the last scan; -1 = none yet
         @Volatile var wifiAt = 0L; private set             // when, by the wall clock
         @Volatile var bluetoothAt = 0L; private set
+        @Volatile var towersOn = false; private set        // this phone has a radio to ask
+        @Volatile var towers = -1; private set             // in the last report; -1 = none yet
+        @Volatile var towersAt = 0L; private set
 
         private const val PREFS = "app"
         private const val WANTED = "listening"
@@ -145,6 +155,7 @@ class ListenService : Service() {
 
     private var scanner: BluetoothLeScanner? = null
     private var wifi: WifiManager? = null
+    private var phone: TelephonyManager? = null
     private var lastWifiAsk = 0L
     private var bleStarted = 0L
     private var started = false
@@ -186,6 +197,22 @@ class ListenService : Service() {
             } catch (e: SecurityException) {
                 problem = "Wi-Fi cannot be heard: Location is switched off or not allowed."
             }
+        }
+    }
+
+    private val towerReport = object : TelephonyManager.CellInfoCallback() {
+        override fun onCellInfo(cells: MutableList<CellInfo>) {
+            if (!running) {
+                return
+            }
+            val heard = Senses.towers(cells)
+            towers = heard.size
+            towersAt = System.currentTimeMillis()
+            Pet.heardTowers(heard)
+        }
+
+        override fun onError(errorCode: Int, detail: Throwable?) {
+            // The radio was busy or off: the next ask may fare better, and nothing is eaten meanwhile.
         }
     }
 
@@ -271,6 +298,8 @@ class ListenService : Service() {
         started = true
         running = true
         wifiNetworks = -1
+        towers = -1
+        towersOn = false
         // Saved before the phone switches off, whatever the pet's own timing.
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(shutdown, IntentFilter(Intent.ACTION_SHUTDOWN), Context.RECEIVER_NOT_EXPORTED)
@@ -288,6 +317,11 @@ class ListenService : Service() {
                 registerReceiver(wifiResults, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
                 registerReceiver(wifiResults, filter)
+            }
+            // Towers need what Wi-Fi needs, so they come and go with it.
+            if (packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) {
+                phone = getSystemService(TelephonyManager::class.java)
+                towersOn = phone != null
             }
             handler.post(wifiTimer)
         }
@@ -314,6 +348,7 @@ class ListenService : Service() {
             Pet.save()
             running = false
             wifiOn = false
+            towersOn = false
         }
         super.onDestroy()
     }
@@ -364,6 +399,7 @@ class ListenService : Service() {
     }
 
     /* Runs on every Bluetooth result, which arrive even while the phone sleeps, and on a timer while it is awake. */
+    @SuppressLint("MissingPermission")
     private fun heartbeat() {
         val now = SystemClock.elapsedRealtime()
         if (wifiOn && now - lastWifiAsk >= WIFI_ASK_EVERY_MS) {
@@ -373,6 +409,13 @@ class ListenService : Service() {
                 wifi?.startScan()
             } catch (e: SecurityException) {
                 // Location was switched off; the next results will say so.
+            }
+            if (towersOn) {
+                try {
+                    phone?.requestCellInfoUpdate(mainExecutor, towerReport)
+                } catch (e: Exception) {
+                    // Location was switched off, or the radio is: no towers this time.
+                }
             }
         }
         if (scanner != null && now - bleStarted >= BLE_RESTART_EVERY_MS) {
@@ -393,7 +436,7 @@ class ListenService : Service() {
             .setContentTitle("Your pet is listening")
             .setContentText(
                 if (heldBack) "For Bluetooth only since the phone restarted. Tap to let it hear Wi-Fi again."
-                else "For nearby Wi-Fi and Bluetooth, to eat. Nothing is connected to."
+                else "For nearby Wi-Fi, Bluetooth and phone towers, to eat. Nothing is connected to."
             )
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentIntent(tap)

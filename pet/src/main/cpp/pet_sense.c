@@ -1,8 +1,8 @@
 /*
  * Sensing: what the phone heard, handed to the shared pet code.
  *
- * Kotlin does the listening (ListenService.kt) and passes over each network
- * and device. The shared pet_hearing (VirtualPet/app/src/pet_hearing.c, the
+ * Kotlin does the listening (ListenService.kt) and passes over each network,
+ * device and mobile phone tower. The shared pet_hearing (VirtualPet/app/src/pet_hearing.c, the
  * same file the watch uses) decides what food each is, keeps it from being
  * eaten twice in a day, and reduces the surroundings to scrambled prints and
  * kinds of place. What is left here is the passing over, and the meal log.
@@ -10,7 +10,8 @@
  * Addresses go no further than pet_hearing, which uses them only for a
  * salted hash and the prints. They are never logged, stored or passed on,
  * and neither are names: a name goes to the screen while it is eaten and is
- * then wiped by the shared app.
+ * then wiped by the shared app. What tells one tower from another is kept
+ * as an address is: it goes into the same salted list, in memory only.
  *
  * Every function here is called from the pet's one thread.
  */
@@ -54,7 +55,10 @@ static uint32_t random_number(void)
  * kind of food, its value and the signal strength. The name and detail
  * columns are always empty here: the phone writes no names and no addresses.
  * A "scan" row after each Wi-Fi scan counts the networks heard and eaten on
- * each band, which the watch has no need of (it hears one band).
+ * each band, which the watch has no need of (it hears one band), and the
+ * towers heard and eaten since the scan before. A tower's row gives its
+ * generation, its band and whether it is the one in use, and nothing that
+ * says which tower it is.
  */
 #define LOG_NAME "foodlog.csv"
 #define BATTERY_ROW_EVERY_S 600
@@ -111,8 +115,9 @@ static void log_food(const food_event_t *ev)
         return;
     }
     log_time();
-    fprintf(s_log, "%s,%s,%.1f,%d,,\n", food_is_ble(ev->type) ? "ble" : "wifi", food_label(ev->type),
-            (double)ev->value, ev->rssi);
+    bool tower = food_is_tower(ev->type);
+    fprintf(s_log, "%s,%s,%.1f,%d,,%s\n", tower ? "tower" : (food_is_ble(ev->type) ? "ble" : "wifi"),
+            food_label(ev->type), (double)ev->value, ev->rssi, tower ? ev->detail : "");
     fflush(s_log);
 }
 
@@ -319,6 +324,10 @@ JNI(void, wifiEnd)(JNIEnv *env, jobject self)
          */
         int same = 0;
         uint8_t sensor = s_has_motion ? ((s_moved || s_turning) ? 2 : 1) : 0;
+        if (c->tower_changed) {
+            /* Another tower is in use: a ride under way goes on through a stretch with no networks. */
+            pet_ride_tower(&s_ride);
+        }
         /*
          * The phone does not know its speed or how far it went (no GPS is
          * read yet), so the shared code tells a ride from the networks, as
@@ -335,10 +344,10 @@ JNI(void, wifiEnd)(JNIEnv *env, jobject self)
             static const char *const MOTION[4] = {"none", "still", "carried", "riding"};
             log_time();
             fprintf(s_log, "scan,wifi,%d,,,n24=%d n5=%d n6=%d new24=%d new5=%d new6=%d ble=%d prints=%d names=%d "
-                           "motion=%s fixed=%d same=%d\n",
+                           "motion=%s fixed=%d same=%d towers=%d tnew=%d tchange=%d\n",
                     c->wifi_seen, s_band_heard[0], s_band_heard[1], s_band_heard[2], s_band_new[0],
                     s_band_new[1], s_band_new[2], c->ble_seen, c->prints, c->matches,
-                    MOTION[scan.motion], c->ride_prints, same);
+                    MOTION[scan.motion], c->ride_prints, same, c->tower_seen, c->tower_new, c->tower_changed ? 1 : 0);
             fflush(s_log);
             log_battery();
         }
@@ -417,5 +426,48 @@ JNI(void, bleDevice)(JNIEnv *env, jobject self, jbyteArray address, jstring name
     }
     memset(addr, 0, sizeof(addr));
     memset(name, 0, sizeof(name));
+    memset(&ev, 0, sizeof(ev));
+}
+
+/* ---- Towers: what the phone's own radio says it can hear, a scan at a time ------ */
+
+/*
+ * One mobile phone tower. Kotlin gives a scan's towers with the one in use
+ * first, as the shared code asks. id is whatever tells this tower from
+ * others, as bytes; kind is its generation (2 to 5); band is its band number,
+ * 0 when the phone did not say. Towers join whichever cycle is open, and so
+ * are fed before the pet_app_scan() that ends it.
+ */
+JNI(void, tower)(JNIEnv *env, jobject self, jbyteArray id_in, jint kind, jint rssi, jboolean in_use, jint band)
+{
+    (void)self;
+    if (!listening() || !id_in) {
+        return;
+    }
+    uint8_t id[40];
+    int len = (*env)->GetArrayLength(env, id_in);
+    if (len <= 0) {
+        return;
+    }
+    if (len > (int)sizeof(id)) {
+        len = sizeof(id);
+    }
+    (*env)->GetByteArrayRegion(env, id_in, 0, len, (jbyte *)id);
+
+    const heard_tower_t t = {
+        .id = id,
+        .id_len = (size_t)len,
+        .kind = (uint8_t)(kind >= 2 && kind <= 5 ? kind : 0),
+        .rssi = rssi,
+        .in_use = in_use,
+        .band = (uint32_t)(band > 0 ? band : 0),
+        .mhz = 0,
+    };
+    food_event_t ev;
+    if (hearing_tower(&s_hearing, &t, steady_s(), &ev) == HEARD_EATEN) {
+        pet_app_feed(ev.type, ev.value, ev.name);
+        log_food(&ev);
+    }
+    memset(id, 0, sizeof(id));
     memset(&ev, 0, sizeof(ev));
 }

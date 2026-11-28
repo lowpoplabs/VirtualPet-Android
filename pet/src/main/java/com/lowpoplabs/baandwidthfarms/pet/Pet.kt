@@ -70,7 +70,9 @@ object Pet {
             app = c
             readPower()
             // A test build is its own app, and says so: its pet and farm never trade with a release's.
-            PetNative.start(c.filesDir.absolutePath, version, size, demo, c.packageName.endsWith(".test"))
+            // A device with a mobile phone radio can hear towers; a tablet without one is never asked for them.
+            val towers = c.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY)
+            PetNative.start(c.filesDir.absolutePath, version, size, demo, c.packageName.endsWith(".test"), towers)
             // Until something is on screen, it is the watch with its screen dark.
             PetNative.shown(visible)
             loop.run()
@@ -265,6 +267,8 @@ object Pet {
         val hereNoticed get() = numbers[4] != 0f
         /** No pet lives here: it has moved to another device. The words about the pet then mean nothing. */
         val empty get() = numbers[5] != 0f
+        /** An egg that has not hatched: a pet sent from another device takes its place. */
+        val egg get() = numbers[6] != 0f
     }
 
     /** Reads the Pet tab, and hands it back on the main thread. Nothing if the pet has not started. */
@@ -273,7 +277,7 @@ object Pet {
             if (!started) {
                 return@post
             }
-            val numbers = FloatArray(6)
+            val numbers = FloatArray(7)
             val words = PetNative.home(numbers) ?: return@post
             main.post { then(Home(words, numbers)) }
         }
@@ -331,7 +335,9 @@ object Pet {
         val underfed get() = words[12] == "1"
         val canRetire get() = words[13] == "1"
         val favourite get() = words[14].toInt()
-        val favourites: List<String> get() = words.drop(15)
+        /** The favourites this pet may choose from: the number to hand to setFavourite, and its name. */
+        val favourites: List<Pair<Int, String>> get() =
+            words.drop(15).withIndex().filter { it.value.isNotEmpty() }.map { it.index to it.value }
     }
 
     fun card(then: (Card) -> Unit) = read({ PetNative.card() }) { w, empty -> then(Card(w, empty)) }
@@ -348,6 +354,8 @@ object Pet {
         }
         val wifi = all.filter { it.first == "w" }.map { it.second }
         val bluetooth = all.filter { it.first == "b" }.map { it.second }
+        /** Empty where the device hears no towers and the pet has eaten none elsewhere. */
+        val towers = all.filter { it.first == "t" }.map { it.second }
     }
 
     fun dex(then: (Dex) -> Unit) = read({ PetNative.dex() }) { w, empty -> then(Dex(w, empty)) }
@@ -418,7 +426,8 @@ object Pet {
 
     /**
      * The badges, as the shared code gives them: earned ones first, then the
-     * place badges, then the two for distance travelled (tiers as a place badge's).
+     * place badges, then the two for distance travelled and the one for
+     * towers eaten (tiers as a place badge's).
      */
     class Badges(words: Array<String>) {
         val earned = words[0]
@@ -426,6 +435,7 @@ object Pet {
         val badges = rows.filter { it.first == "0" || it.first == "1" }.map { Badge(it.first == "1", it.second, it.third) }
         val places = tiered("p")
         val travel = tiered("t")
+        val towers = tiered("c")
 
         private fun tiered(mark: String) = rows.filter { it.first.startsWith(mark) }
             .map { PlaceBadge(it.first.drop(1).toIntOrNull() ?: 0, it.second, it.third) }
@@ -657,6 +667,13 @@ object Pet {
     /** One network of a Wi-Fi scan. security: 0 open, 1 secured, 2 WPA3. */
     class Network(val address: ByteArray, val name: String, val security: Int, val rssi: Int, val mhz: Int)
 
+    /**
+     * One mobile phone tower. id is whatever tells it from other towers, used
+     * as an address is: to count it once a day, in memory, and never kept.
+     * kind is its generation, 2 to 5; band is 0 when the phone did not say.
+     */
+    class Tower(val id: ByteArray, val kind: Int, val rssi: Int, val inUse: Boolean, val band: Int)
+
     /** One Bluetooth device, as it describes itself. -1 for a number it did not send. */
     class Device(
         val address: ByteArray, val name: String, val company: Int, val payload: ByteArray?,
@@ -717,6 +734,22 @@ object Pet {
                 PetNative.wifiNetwork(n.address, n.name, n.security, n.rssi, n.mhz)
             }
             PetNative.wifiEnd()
+            nudge()
+        }
+    }
+
+    /**
+     * The towers the phone can hear just now, the one in use first. The pet eats those new to it today.
+     * The list is used on the pet's thread and then dropped; nothing in it is kept.
+     */
+    fun heardTowers(towers: List<Tower>) {
+        handler.post {
+            if (!started) {
+                return@post
+            }
+            for (t in towers) {
+                PetNative.tower(t.id, t.kind, t.rssi, t.inUse, t.band)
+            }
             nudge()
         }
     }

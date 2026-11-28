@@ -108,14 +108,15 @@ class SettingsActivity : Activity() {
 
         column.addView(heading("About and privacy", 16f))
         column.addView(body().apply {
-            text = "Your pet eats the Wi-Fi networks and Bluetooth devices this phone hears nearby.\n\n" +
+            text = "Your pet eats the Wi-Fi networks, Bluetooth devices and mobile phone towers this phone " +
+                "hears nearby.\n\n" +
                 "Baandwidth Farms only listens, with one exception: while you have the exchange screen open on two of" +
                 " your own devices, they connect to each other over Bluetooth to move a pet and bring your farm level" +
                 ". It connects to nothing else, ever, and the listening itself never connects or pairs.\n\n" +
                 "It keeps what kind of food each thing was, its badges, and scrambled marks of the " +
                 "places it has settled in, which cannot be turned back into anything. It keeps no " +
-                "names and no addresses, and reads no position. Android asks for the Location " +
-                "permission before it lets any app hear Wi-Fi.\n\n" +
+                "names and no addresses, nor which towers it heard, and reads no position. Android asks " +
+                "for the Location permission before it lets any app hear Wi-Fi or towers.\n\n" +
                 "The app has no permission to use the internet, so nothing can leave this phone, " +
                 "and it is left out of Android's backups.\n\n" +
                 "Tap the pet to pat it. Hold it for its card. Its settings are on the More tab."
@@ -176,9 +177,10 @@ class SettingsActivity : Activity() {
                 append("Listening for Bluetooth")
                 append(
                     when {
+                        ListenService.towersOn -> ", Wi-Fi and phone towers.\n"
                         ListenService.wifiOn -> " and Wi-Fi.\n"
                         ListenService.wifiHeldBack -> " only, since the phone restarted.\n"
-                        else -> " only. Wi-Fi needs the Location permission.\n"
+                        else -> " only. Wi-Fi and phone towers need the Location permission.\n"
                     }
                 )
                 if (ListenService.bluetoothAt != 0L) {
@@ -189,6 +191,13 @@ class SettingsActivity : Activity() {
                     append(": ").append(ListenService.wifiNetworks).append(" networks.\n")
                 } else if (ListenService.wifiOn) {
                     append("No Wi-Fi scan has come back yet.\n")
+                }
+                if (ListenService.towers > 0) {
+                    append("Towers last heard at ").append(clock.format(Date(ListenService.towersAt)))
+                    append(": ").append(ListenService.towers).append(".\n")
+                } else if (ListenService.towers == 0) {
+                    // Android reports none, and no error, when the phone's Location switch is off.
+                    append("No towers heard. Is Location switched on in the phone's settings?\n")
                 }
             } else {
                 append("Not listening, so the pet has nothing to eat.\n")
