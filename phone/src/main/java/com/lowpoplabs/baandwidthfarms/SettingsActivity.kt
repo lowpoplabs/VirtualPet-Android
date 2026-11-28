@@ -110,9 +110,10 @@ class SettingsActivity : Activity() {
         column.addView(body().apply {
             text = "Your pet eats the Wi-Fi networks, Bluetooth devices and mobile phone towers this phone " +
                 "hears nearby.\n\n" +
-                "Baandwidth Farms only listens, with one exception: while you have the exchange screen open on two of" +
-                " your own devices, they connect to each other over Bluetooth to move a pet and bring your farm level" +
-                ". It connects to nothing else, ever, and the listening itself never connects or pairs.\n\n" +
+                "Baandwidth Farms only listens, with one exception: while you have \"Move or visit\" open on two " +
+                "of your own devices, they connect to each other over Bluetooth to move a pet and share your " +
+                "farm and badges. It connects to nothing else, ever, and the listening itself never connects " +
+                "or pairs.\n\n" +
                 "It keeps what kind of food each thing was, its badges, and scrambled marks of the " +
                 "places it has settled in, which cannot be turned back into anything. It keeps no " +
                 "names and no addresses, nor which towers it heard, and reads no position. Android asks " +

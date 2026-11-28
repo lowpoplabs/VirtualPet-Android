@@ -51,13 +51,13 @@ no position is read either way.
 
 ## Privacy
 
-- Baandwidth Farms only listens, with one exception: while you have the
-  exchange screen open on two of your own devices, they connect to each
-  other over Bluetooth to move a pet and bring your farm level. It connects
+- Baandwidth Farms only listens, with one exception: while you have "Move
+  or visit" open on two of your own devices, they connect to each other
+  over Bluetooth to move a pet and share your farm and badges. It connects
   to nothing else, ever, and the listening itself never connects or pairs.
 - While a phone waits for that call it announces only that it is waiting,
-  with no name, and each exchange is paired afresh with a six-digit code.
-  The app asks Android to forget the pairing when the exchange ends.
+  with no name, and each move or visit is paired afresh with a six-digit
+  code. The app asks Android to forget the pairing when it ends.
 - Scans are the phone's ordinary ones: unlike the watch's Wi-Fi scan, which
   is silent, Android's sends the same probe it sends whenever the phone
   itself looks for networks.
@@ -190,8 +190,8 @@ its name) has "Move or visit", with two ways for two devices to meet.
 
 **Over Bluetooth** (`PetExchange.kt`). One device waits and the other calls.
 The watch always waits; a phone can call a watch or a waiting phone, or wait
-for a phone. Each side chooses whether it only visits, which brings the two
-farms level, or sends its pet. Before a byte of the exchange passes, the link
+for a phone. Each side chooses whether it only visits, which shares the farm
+and badges, or sends its pet. Before a byte passes, the link
 is paired with a six-digit code: the watch shows it and Android asks for it
 on the phone; between two phones Android shows the same number on both. A
 pet leaves only when the other device has said it holds it, saved, and a
