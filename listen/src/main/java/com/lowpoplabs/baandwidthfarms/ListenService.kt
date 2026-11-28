@@ -386,13 +386,16 @@ class ListenService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Listening", NotificationManager.IMPORTANCE_LOW)
         )
+        // Whichever app this is built into, phone or watch: a tap opens its own first screen.
         val tap = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+            this, 0, packageManager.getLaunchIntentForPackage(packageName) ?: Intent(),
+            PendingIntent.FLAG_IMMUTABLE
         )
+        val device = if (packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH)) "watch" else "phone"
         return Notification.Builder(this, CHANNEL)
             .setContentTitle("Your pet is listening")
             .setContentText(
-                if (heldBack) "For Bluetooth only since the phone restarted. Tap to let it hear Wi-Fi again."
+                if (heldBack) "For Bluetooth only since the $device restarted. Tap to let it hear Wi-Fi again."
                 else "For nearby Wi-Fi and Bluetooth, to eat. Nothing is connected to."
             )
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)

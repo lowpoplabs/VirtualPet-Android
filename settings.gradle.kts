@@ -16,7 +16,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "BaandwidthFarms"
 // pet: the shared C core from VirtualPet/app, built with the NDK. phone: the phone app.
-// wear: the Wear OS watch app, on the same pet.
+// listen: the listening service, which both apps use. wear: the Wear OS watch app.
 include(":pet")
+include(":listen")
 include(":phone")
 include(":wear")

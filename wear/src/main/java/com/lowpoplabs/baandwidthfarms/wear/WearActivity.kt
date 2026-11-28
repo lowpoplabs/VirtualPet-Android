@@ -1,14 +1,21 @@
 package com.lowpoplabs.baandwidthfarms.wear
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.lowpoplabs.baandwidthfarms.ListenService
 import com.lowpoplabs.baandwidthfarms.pet.Pet
 import com.lowpoplabs.baandwidthfarms.pet.PetView
 
@@ -17,14 +24,25 @@ import com.lowpoplabs.baandwidthfarms.pet.PetView
  * name above it and how it is below. The pet is drawn by the watch project's
  * shared code, as on the phone; the words are read from that same code.
  *
- * A skeleton: nothing listens yet, so this pet hears no food. A tap pats it.
+ * It listens with the same service as the phone (the listen module). Until
+ * the owner has switched that on, the line under the pet offers it; holding
+ * the pet opens the way to switch it off again. A tap pats the pet.
  */
 class WearActivity : Activity(), Pet.Watcher {
 
     private lateinit var name: TextView
     private lateinit var under: TextView
-    private lateinit var petView: View
+    private lateinit var petView: PetView
     private var mood = ""
+    private var line: String? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val refresh = object : Runnable {
+        override fun run() {
+            show()
+            handler.postDelayed(this, 2000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,8 +53,14 @@ class WearActivity : Activity(), Pet.Watcher {
         Pet.start(this, version, false, face * 11 / 20)
 
         name = words(16f, true)
-        under = words(13f, false)
-        petView = PetView(this)
+        under = words(13f, false).apply {
+            setOnClickListener {
+                if (!ListenService.running) {
+                    askThenListen()
+                }
+            }
+        }
+        petView = PetView(this).apply { onHold = { menu() } }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -69,10 +93,14 @@ class WearActivity : Activity(), Pet.Watcher {
         super.onStart()
         Pet.shown(true)
         Pet.watch(this)
+        // If the owner had it listening and Android has stopped it, start it again now the app is in sight.
+        ListenService.resume(this)
         changed()
+        handler.post(refresh)
     }
 
     override fun onStop() {
+        handler.removeCallbacks(refresh)
         Pet.watch(null)
         Pet.shown(false)
         super.onStop()
@@ -90,12 +118,71 @@ class WearActivity : Activity(), Pet.Watcher {
                 mood = h.mood
                 petView.visibility = View.VISIBLE
             }
-            under.text = mood
+            show()
         }
     }
 
     override fun line(text: String?, find: Boolean) {
         // What it just ate, or news of it, for its few seconds. It may hold a name: shown, and kept nowhere.
-        under.text = text ?: mood
+        line = text
+        show()
+    }
+
+    /* The line under the pet: its news, else why it is not listening, else how it is. */
+    private fun show() {
+        under.text = line ?: when {
+            ListenService.problem.isNotEmpty() -> ListenService.problem
+            !ListenService.running -> "Not listening. Tap here to start."
+            else -> mood
+        }
+    }
+
+    /* Holding the pet. The pet's card and the other pages will open from here; so far, only its ears. */
+    private fun menu() {
+        val on = ListenService.running
+        AlertDialog.Builder(this)
+            .setTitle(if (on) "Listening" else "Not listening")
+            .setItems(arrayOf(if (on) "Stop listening" else "Start listening")) { _, _ ->
+                if (on) {
+                    ListenService.setWanted(this, false)
+                    stopService(Intent(this, ListenService::class.java))
+                    handler.postDelayed({ show() }, 500)
+                } else {
+                    askThenListen()
+                }
+            }
+            .show()
+    }
+
+    /* The owner allows each permission on the watch. Bluetooth is enough; without Location it hears no Wi-Fi. */
+    private fun askThenListen() {
+        val wanted = arrayOf(
+            Manifest.permission.BLUETOOTH_SCAN,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.POST_NOTIFICATIONS,
+        )
+        val missing = wanted.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
+            startListening()
+        } else {
+            requestPermissions(missing.toTypedArray(), 1)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        if (ListenService.canHearBluetooth(this)) {
+            startListening()
+        } else {
+            line = "It cannot listen without the Nearby devices permission."
+            show()
+            handler.postDelayed({ line = null; show() }, 6000)
+        }
+    }
+
+    private fun startListening() {
+        ListenService.setWanted(this, true)
+        startForegroundService(Intent(this, ListenService::class.java))
+        handler.postDelayed({ show() }, 500)
     }
 }

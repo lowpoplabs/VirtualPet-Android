@@ -50,4 +50,5 @@ android {
 
 dependencies {
     implementation(project(":pet"))
+    implementation(project(":listen"))
 }

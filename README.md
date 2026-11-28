@@ -77,8 +77,9 @@ no position is read either way.
 | --- | --- |
 | `VirtualPet/` | The watch project, as a git submodule pinned to one commit. Only `VirtualPet/app/` is used here: the shared pet code (`app/src`, `app/include`). |
 | `pet/` | The pet, for Android: the shared code and LVGL built with the NDK, the host that stands in for the watch (`pet/src/main/cpp/pet_host.c`: screen, touch, time, battery, saving, sound), and the Kotlin that runs it. Apart from the apps so that both use the same one. |
+| `listen/` | The pet's ears: the listening service and what starts it again after a restart. Both apps use it. |
 | `phone/` | The phone app. |
-| `wear/` | The Wear OS watch app, just begun: it shows the pet on the watch's face and does not listen yet. Not in any release. |
+| `wear/` | The Wear OS watch app, just begun: it shows the pet on the watch's face and listens as the phone does. Not in any release. |
 
 ## Build
 
