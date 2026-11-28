@@ -51,4 +51,6 @@ android {
 
 dependencies {
     implementation(project(":pet"))
+    // Google's library for Android's own link between a watch and its phone (see the phone module).
+    implementation("com.google.android.gms:play-services-wearable:20.0.1")
 }

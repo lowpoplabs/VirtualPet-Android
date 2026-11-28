@@ -5,11 +5,15 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.google.android.gms.wearable.MessageClient
+import com.google.android.gms.wearable.Wearable
 import com.lowpoplabs.baandwidthfarms.pet.Pet
 import com.lowpoplabs.baandwidthfarms.pet.PetView
 
@@ -24,8 +28,6 @@ import com.lowpoplabs.baandwidthfarms.pet.PetView
  * what the phone says of how it looks (Pet.Look). A tap makes it hop here;
  * the pat does not reach the pet on the phone.
  *
- * How the phone's word reaches the watch is not built yet: until it is, the
- * screen says the phone has not been heard from.
  */
 class WearActivity : Activity() {
 
@@ -59,7 +61,16 @@ class WearActivity : Activity() {
                 )
             )
         })
-        show(testLook())
+        val test = testLook()
+        shownTest = test != null
+        show(test)
+    }
+
+    private var shownTest = false   // a test build was handed a look to show: the phone is not asked
+
+    private companion object {
+        const val ASK_EVERY_MS = 10_000L
+        const val NO_ANSWER_MS = 6_000L
     }
 
     private fun words(size: Float, bold: Boolean) = TextView(this).apply {
@@ -72,12 +83,69 @@ class WearActivity : Activity() {
         }
     }
 
+    /*
+     * The link to the phone is Android's own, between a watch and the phone
+     * it is paired with. The watch asks, and asks again every few seconds
+     * for as long as this screen is in sight; the phone only ever answers.
+     * Out of sight nothing is asked and nothing is listened for.
+     */
+    private val asking = Handler(Looper.getMainLooper())
+    private var heard = false       // the phone has answered since this screen came into sight
+    private val answers = MessageClient.OnMessageReceivedListener { event ->
+        if (event.path == Pet.Look.ANSWER_PATH) {
+            val look = Pet.Look.from(event.data)
+            if (look != null) {
+                heard = true
+                show(look)
+            }
+        }
+    }
+    private val ask = object : Runnable {
+        override fun run() {
+            val messages = Wearable.getMessageClient(this@WearActivity)
+            Wearable.getNodeClient(this@WearActivity).connectedNodes
+                .addOnSuccessListener { nodes ->
+                    if (nodes.isEmpty()) {
+                        unreached("Phone not reached")
+                    }
+                    for (node in nodes) {
+                        messages.sendMessage(node.id, Pet.Look.ASK_PATH, null)
+                    }
+                }
+                .addOnFailureListener { unreached("Phone not reached") }
+            asking.postDelayed(this, ASK_EVERY_MS)
+        }
+    }
+    private val noAnswer = Runnable {
+        if (!heard) {
+            unreached("No answer from the phone's Baandwidth Farms")
+        }
+    }
+
+    /** Says why there is no pet to see, unless the phone has already been heard from this time. */
+    private fun unreached(why: String) {
+        if (!heard && !isDestroyed) {
+            name.text = ""
+            under.text = why
+            petView.visibility = View.INVISIBLE
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         Pet.shown(true)
+        if (shownTest) {
+            return
+        }
+        heard = false
+        Wearable.getMessageClient(this).addListener(answers)
+        ask.run()
+        asking.postDelayed(noAnswer, NO_ANSWER_MS)
     }
 
     override fun onStop() {
+        asking.removeCallbacksAndMessages(null)
+        Wearable.getMessageClient(this).removeListener(answers)
         Pet.shown(false)
         super.onStop()
     }
@@ -86,7 +154,7 @@ class WearActivity : Activity() {
     private fun show(look: Pet.Look?) {
         if (look == null) {
             name.text = ""
-            under.text = "Phone not reached"
+            under.text = "Looking for the phone"
             petView.visibility = View.INVISIBLE
             return
         }

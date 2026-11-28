@@ -113,6 +113,10 @@ object Pet {
             internal const val NUMBERS = 9
             internal const val WORDS = 4
 
+            /** The watch asks the phone how its pet looks, and the phone answers: the two messages' names. */
+            const val ASK_PATH = "/baandwidthfarms/look/ask"
+            const val ANSWER_PATH = "/baandwidthfarms/look/answer"
+
             /** Reads what bytes() wrote. null for anything else: these bytes came from another device. */
             fun from(bytes: ByteArray): Look? {
                 if (bytes.size < 1 + NUMBERS + WORDS || bytes[0].toInt() != LOOK_FORMAT) {
