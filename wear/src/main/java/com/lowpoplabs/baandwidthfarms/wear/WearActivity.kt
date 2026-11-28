@@ -118,7 +118,7 @@ class WearActivity : Activity() {
     }
     private val noAnswer = Runnable {
         if (!heard) {
-            unreached("No answer from the phone's Baandwidth Farms")
+            unreached("No answer from the app on the phone")
         }
     }
 
