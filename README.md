@@ -110,17 +110,6 @@ not put a build signed with one key over a build signed with another. Once
 allowed to listen it runs its own listener, so remove it when done if the
 release is listening too.
 
-The test build also carries the tower test, a second icon named "Tower
-test" (`phone/src/debug`; none of it is in a release). Every half minute it
-notes what kinds of mobile phone towers the phone hears, into
-`towerlog.csv`: the kind, band, channel and strength of each, which fields
-the phone filled in, and how many were also in the scan before. Tower food
-is to be designed from that. It listens only. A tower's identifiers are
-held in memory while the test runs, to tell one from another, and are never
-written; a tower in the log is "number 7 of this run", and the operator is
-"operator 2". No position is read. It keeps the processor awake while it
-runs, so it costs more battery than the pet does.
-
 The first build also downloads LVGL, at the version the watch project's
 simulator names (`VirtualPet/sim/CMakeLists.txt`), so the two cannot drift
 apart: moving the submodule's pin moves LVGL with it.

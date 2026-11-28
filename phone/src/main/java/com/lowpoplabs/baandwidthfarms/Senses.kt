@@ -46,7 +46,7 @@ object Senses {
 
     /*
      * The towers of one report, the one in use first, which is the order the
-     * pet's shared code asks for. What the tower test found on two phones:
+     * pet's shared code asks for. What a listening test found on two phones:
      * the tower in use gives its whole identity, and a neighbour only its
      * channel and a short number that towers a few towns apart share. So the
      * one in use is known by the whole identity, and a neighbour by the short
