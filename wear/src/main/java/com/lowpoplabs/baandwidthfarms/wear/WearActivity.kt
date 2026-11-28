@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextClock
 import android.widget.TextView
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.Wearable
@@ -18,8 +19,8 @@ import com.lowpoplabs.baandwidthfarms.pet.Pet
 import com.lowpoplabs.baandwidthfarms.pet.PetView
 
 /*
- * The watch's one screen: the phone's pet in the middle of a round face, its
- * name above it and how it is below. The watch is a window onto the phone's
+ * The watch's one screen: the phone's pet in the middle of a round face, the
+ * time and its name above it and how it is below. The watch is a window onto the phone's
  * pet and nothing more: the phone listens, feeds the pet and keeps it. No
  * pet lives here, nothing is saved here, and nothing runs once this screen
  * is closed, because a watch's battery is small.
@@ -28,6 +29,9 @@ import com.lowpoplabs.baandwidthfarms.pet.PetView
  * what the phone says of how it looks (Pet.Look). A tap makes it hop here;
  * the pat does not reach the pet on the phone.
  *
+ * The time is there because the owner keeps this screen up in place of the
+ * watch face. Android's own clock view keeps it: it changes with the minute,
+ * follows the watch's 12 or 24 hour setting, and stops when out of sight.
  */
 class WearActivity : Activity() {
 
@@ -42,12 +46,22 @@ class WearActivity : Activity() {
         // A little over half the face: on a round screen the words above and below it must fit inside the curve.
         Pet.startMirror(face * 11 / 20)
 
-        name = words(16f, true)
+        val time = TextClock(this).apply {
+            format12Hour = "h:mm"
+            format24Hour = "H:mm"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+        }
+        name = words(15f, false)
         under = words(13f, false)
         petView = PetView(this)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            addView(time, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             addView(name, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             addView(petView, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             addView(under, face * 7 / 10, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -78,6 +92,7 @@ class WearActivity : Activity() {
         setTextColor(Color.WHITE)
         gravity = Gravity.CENTER
         maxLines = 2
+        includeFontPadding = false   // four rows on a round face: every pixel of height counts
         if (bold) {
             typeface = Typeface.DEFAULT_BOLD
         }
