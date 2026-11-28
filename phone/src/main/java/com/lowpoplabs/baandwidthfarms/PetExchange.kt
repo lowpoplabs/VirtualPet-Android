@@ -128,7 +128,7 @@ class PetExchange(
     private var finishing = false
     private var nothing = "Nothing has changed."
 
-    // What the other side said before this one had begun. Touched on the pet's thread only.
+    // What the proven other side said before this one had begun. Touched on the pet's thread only.
     private val early = ArrayList<ByteArray>()
     private var earlyBytes = 0
 
@@ -138,7 +138,7 @@ class PetExchange(
     private var write: BluetoothGattCharacteristic? = null
     private var watchingPairing = false
     private var pairedHow = NOT_SEEN         // how Android said this connection was being paired
-    private var proven = false               // paired with a code, on this connection
+    @Volatile private var proven = false               // paired with a code, on this connection
     private var listening = false            // the other side's half can be heard
     private var beginning = false
 
@@ -357,7 +357,7 @@ class PetExchange(
         Pet.link { l ->
             val ok = !over && l.start(give, true)
             started = ok
-            // Anything said while the pairing was still being proven is heard now, in its order.
+            // Anything said after the pairing was proven and before this began is heard now, in its order.
             for (b in early) {
                 if (ok) {
                     l.bytesIn(b)
@@ -600,16 +600,19 @@ class PetExchange(
     /* ---- Both: carrying the bytes ---------------------------------------------------- */
 
     private fun heard(bytes: ByteArray) {
+        // Asked as the bytes arrive: only a link already paired with a code is believed.
+        val trusted = proven
         Pet.link { l ->
             // Nothing reaches the shared code before the exchange has begun, which waits for the pairing
-            // with a code. Until then the bytes are only kept, a parcel's worth at most: dropping them
-            // would leave a hole in the stream, which can only end as "not an exchange".
+            // with a code. Bytes from before the pairing was proven are dropped: anything could have sent
+            // them. Bytes from the proven link that arrive in the moment before this side begins are kept,
+            // a parcel's worth at most, so that the stream has no hole in it.
             if (over) {
                 bytes.fill(0)
             } else if (started) {
                 l.bytesIn(bytes)
                 bytes.fill(0)
-            } else if (earlyBytes + bytes.size <= EARLY_MAX) {
+            } else if (trusted && earlyBytes + bytes.size <= EARLY_MAX) {
                 early.add(bytes)
                 earlyBytes += bytes.size
             } else {
