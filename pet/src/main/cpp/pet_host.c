@@ -531,6 +531,26 @@ JNI(jboolean, mirrorShow)(JNIEnv *env, jobject self, jintArray numbers)
     return JNI_TRUE;
 }
 
+/*
+ * The mirror's square as it is drawn at this moment, for a still picture (a
+ * watch's tile): size() rows of size() pixels, two bytes each, RGB 565.
+ * NULL when there is no mirror.
+ */
+JNI(jbyteArray, mirrorPicture)(JNIEnv *env, jobject self)
+{
+    LV_UNUSED(self);
+    if (!s_mirror || !s_frame) {
+        return NULL;
+    }
+    lv_refr_now(NULL);      /* whatever mirrorShow() changed is drawn now, not at the next tick */
+    jsize bytes = (jsize)((size_t)s_size * s_size * sizeof(uint16_t));
+    jbyteArray out = (*env)->NewByteArray(env, bytes);
+    if (out) {
+        (*env)->SetByteArrayRegion(env, out, 0, bytes, (const jbyte *)s_frame);
+    }
+    return out;
+}
+
 JNI(void, saveNow)(JNIEnv *env, jobject self)
 {
     LV_UNUSED(env);

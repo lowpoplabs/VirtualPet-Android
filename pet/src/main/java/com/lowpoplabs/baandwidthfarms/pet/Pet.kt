@@ -189,6 +189,18 @@ object Pet {
         }
     }
 
+    /**
+     * A still picture of the mirrored pet as it is drawn now, handed back on
+     * the main thread: size rows of size pixels, two bytes each (RGB 565).
+     * null when there is no mirror.
+     */
+    fun picture(then: (ByteArray?) -> Unit) {
+        handler.post {
+            val bytes = if (mirroring) PetNative.mirrorPicture() else null
+            main.post { then(bytes) }
+        }
+    }
+
     /** The app came into sight, or went out of it. */
     fun shown(now: Boolean) {
         visible = now

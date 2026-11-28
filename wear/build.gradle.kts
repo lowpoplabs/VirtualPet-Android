@@ -53,4 +53,8 @@ dependencies {
     implementation(project(":pet"))
     // Google's library for Android's own link between a watch and its phone (see the phone module).
     implementation("com.google.android.gms:play-services-wearable:20.0.1")
+    // The pet's tile, beside the watch face (PetTile.kt). These three are open source (AndroidX).
+    implementation("androidx.wear.tiles:tiles:1.6.2")
+    implementation("androidx.wear.protolayout:protolayout:1.4.2")
+    implementation("androidx.concurrent:concurrent-futures:1.3.0")
 }

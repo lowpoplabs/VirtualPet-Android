@@ -20,6 +20,7 @@ internal object PetNative {
     external fun look(numbers: IntArray): Array<String>?
     external fun mirrorStart(size: Int)
     external fun mirrorShow(numbers: IntArray): Boolean
+    external fun mirrorPicture(): ByteArray?
     external fun saveNow()
     external fun describe(): String
     external fun takeSound(): ShortArray?
