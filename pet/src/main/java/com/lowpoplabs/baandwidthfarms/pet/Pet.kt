@@ -46,9 +46,16 @@ object Pet {
     @Volatile var size = 0
         private set
 
-    /** Wakes the saved pet, or starts a new egg. Safe to call again. demo feeds it made-up food. */
-    fun start(context: Context, version: String, demo: Boolean) {
+    /**
+     * Wakes the saved pet, or starts a new egg. Safe to call again. demo feeds
+     * it made-up food. side is the pet's square in pixels where the screen is
+     * not a phone's (a watch chooses its own); 0 lets the rule above choose.
+     */
+    fun start(context: Context, version: String, demo: Boolean, side: Int = 0) {
         val c = context.applicationContext
+        if (size == 0 && side > 0) {
+            size = side
+        }
         if (size == 0) {
             val m = c.resources.displayMetrics
             val wide = minOf(m.widthPixels, m.heightPixels)

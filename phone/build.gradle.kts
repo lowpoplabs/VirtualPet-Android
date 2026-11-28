@@ -55,6 +55,10 @@ android {
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersion
+        ndk {
+            // The pet is also built for 32-bit watches; a phone does not carry that copy.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     signingConfigs {
