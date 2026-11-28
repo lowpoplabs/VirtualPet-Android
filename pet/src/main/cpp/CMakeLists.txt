@@ -54,6 +54,9 @@ add_subdirectory(${SHARED}/app ${CMAKE_BINARY_DIR}/app)
 add_library(pet SHARED pet_host.c pet_sense.c)
 target_compile_definitions(pet PRIVATE SHARED_VERSION="${SHARED_VERSION}")
 target_link_libraries(pet PRIVATE pet_app lvgl android log m)
+# For pet_view.h alone, which the shared code keeps to itself: a watch that
+# mirrors a phone's pet draws it with no pet of its own (see pet_host.c).
+target_include_directories(pet PRIVATE ${SHARED}/app/src)
 
 # The watch project's own checks, built for Android. They are not part of
 # the app: test.ps1 copies them to a phone and runs them there.

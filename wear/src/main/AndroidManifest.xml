@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- There is no permission for the internet, on purpose: the pet cannot send anything anywhere. -->
-    <!-- No permissions at all yet: this skeleton shows the pet and does not listen. -->
+    <!-- No permissions at all: the watch shows the phone's pet and does not listen. -->
 
     <uses-feature android:name="android.hardware.type.watch" />
 
@@ -12,10 +12,10 @@
         android:label="${appLabel}"
         android:theme="@android:style/Theme.DeviceDefault">
 
-        <!-- It needs no phone app beside it: the watch holds its own pet. -->
+        <!-- It needs the phone app beside it: the pet lives on the phone, and the watch only shows it. -->
         <meta-data
             android:name="com.google.android.wearable.standalone"
-            android:value="true" />
+            android:value="false" />
 
         <activity
             android:name=".WearActivity"

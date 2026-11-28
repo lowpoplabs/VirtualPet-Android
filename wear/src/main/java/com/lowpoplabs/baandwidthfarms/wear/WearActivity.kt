@@ -1,6 +1,7 @@
 package com.lowpoplabs.baandwidthfarms.wear
 
 import android.app.Activity
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -13,26 +14,31 @@ import com.lowpoplabs.baandwidthfarms.pet.Pet
 import com.lowpoplabs.baandwidthfarms.pet.PetView
 
 /*
- * The watch's one screen so far: the pet in the middle of a round face, its
- * name above it and how it is below. The pet is drawn by the watch project's
- * shared code, as on the phone; the words are read from that same code.
+ * The watch's one screen: the phone's pet in the middle of a round face, its
+ * name above it and how it is below. The watch is a window onto the phone's
+ * pet and nothing more: the phone listens, feeds the pet and keeps it. No
+ * pet lives here, nothing is saved here, and nothing runs once this screen
+ * is closed, because a watch's battery is small.
  *
- * A skeleton: nothing listens yet, so this pet hears no food. A tap pats it.
+ * The pet is drawn by the watch project's shared code, as on the phone, from
+ * what the phone says of how it looks (Pet.Look). A tap makes it hop here;
+ * the pat does not reach the pet on the phone.
+ *
+ * How the phone's word reaches the watch is not built yet: until it is, the
+ * screen says the phone has not been heard from.
  */
-class WearActivity : Activity(), Pet.Watcher {
+class WearActivity : Activity() {
 
     private lateinit var name: TextView
     private lateinit var under: TextView
     private lateinit var petView: View
-    private var mood = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val version = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         val m = resources.displayMetrics
         val face = minOf(m.widthPixels, m.heightPixels)
         // A little over half the face: on a round screen the words above and below it must fit inside the curve.
-        Pet.start(this, version, false, face * 11 / 20)
+        Pet.startMirror(face * 11 / 20)
 
         name = words(16f, true)
         under = words(13f, false)
@@ -53,6 +59,7 @@ class WearActivity : Activity(), Pet.Watcher {
                 )
             )
         })
+        show(testLook())
     }
 
     private fun words(size: Float, bold: Boolean) = TextView(this).apply {
@@ -68,34 +75,56 @@ class WearActivity : Activity(), Pet.Watcher {
     override fun onStart() {
         super.onStart()
         Pet.shown(true)
-        Pet.watch(this)
-        changed()
     }
 
     override fun onStop() {
-        Pet.watch(null)
         Pet.shown(false)
         super.onStop()
     }
 
-    override fun changed() {
-        Pet.home { h ->
-            if (h.empty) {
-                // The pet has moved to another device. The shared code's lines about it mean nothing here.
-                name.text = "Empty pasture"
-                mood = ""
-                petView.visibility = View.INVISIBLE
-            } else {
-                name.text = h.name.ifEmpty { h.stage }
-                mood = h.mood
-                petView.visibility = View.VISIBLE
+    /** What the phone last said of its pet; null when it has not been heard from. */
+    private fun show(look: Pet.Look?) {
+        if (look == null) {
+            name.text = ""
+            under.text = "Phone not reached"
+            petView.visibility = View.INVISIBLE
+            return
+        }
+        Pet.show(look) { drawn ->
+            when {
+                !drawn -> {
+                    // The two apps count the pet's forms differently: one of them is older than the other.
+                    name.text = look.name
+                    under.text = "Update the app on the phone and the watch"
+                    petView.visibility = View.INVISIBLE
+                }
+                look.empty -> {
+                    name.text = "Empty pasture"
+                    under.text = "No pet lives on the phone"
+                    petView.visibility = View.INVISIBLE
+                }
+                else -> {
+                    name.text = look.name.ifEmpty { look.stage }
+                    under.text = look.bell.ifEmpty { look.mood }
+                    petView.visibility = View.VISIBLE
+                }
             }
-            under.text = mood
         }
     }
 
-    override fun line(text: String?, find: Boolean) {
-        // What it just ate, or news of it, for its few seconds. It may hold a name: shown, and kept nowhere.
-        under.text = text ?: mood
+    /**
+     * For trying the screen before the phone can speak to it, in a test build
+     * only: a look given as hex with the start command,
+     * `am start -n <app>/<this class> --es look 0100...`.
+     */
+    private fun testLook(): Pet.Look? {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
+            return null
+        }
+        val hex = intent.getStringExtra("look") ?: return null
+        if (hex.length % 2 != 0 || hex.length > 1024 || !hex.all { it in "0123456789abcdefABCDEF" }) {
+            return null
+        }
+        return Pet.Look.from(ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() })
     }
 }

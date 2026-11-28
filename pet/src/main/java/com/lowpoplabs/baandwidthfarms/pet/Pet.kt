@@ -77,11 +77,119 @@ object Pet {
         }
     }
 
+    /**
+     * How a pet looks at one moment: what a watch beside the phone needs to
+     * draw the phone's pet and say a few words about it. It holds no name of
+     * anything heard and no place, only the pet's own name.
+     */
+    class Look internal constructor(internal val numbers: IntArray, private val words: Array<String>) {
+        /** No pet lives on the device that sent this. */
+        val empty get() = numbers[0] != 0
+        /** How full its stomach is, 0 to 100. */
+        val stomach get() = numbers[6]
+        val name get() = words[0]
+        val stage get() = words[1]
+        val mood get() = words[2]
+        val bell get() = words[3]
+
+        /** As bytes, to send. */
+        fun bytes(): ByteArray {
+            val out = ByteArrayOutputStream()
+            out.write(LOOK_FORMAT)
+            for (n in numbers) {
+                out.write(n.coerceIn(0, 255))
+            }
+            for (w in words) {
+                val text = w.toByteArray(Charsets.UTF_8).let { if (it.size > LOOK_WORD_MAX) ByteArray(0) else it }
+                out.write(text.size)
+                out.write(text)
+            }
+            return out.toByteArray()
+        }
+
+        companion object {
+            private const val LOOK_FORMAT = 1
+            private const val LOOK_WORD_MAX = 120
+            internal const val NUMBERS = 9
+            internal const val WORDS = 4
+
+            /** Reads what bytes() wrote. null for anything else: these bytes came from another device. */
+            fun from(bytes: ByteArray): Look? {
+                if (bytes.size < 1 + NUMBERS + WORDS || bytes[0].toInt() != LOOK_FORMAT) {
+                    return null
+                }
+                val numbers = IntArray(NUMBERS) { bytes[1 + it].toInt() and 0xff }
+                var at = 1 + NUMBERS
+                val words = Array(WORDS) { "" }
+                for (i in 0 until WORDS) {
+                    if (at >= bytes.size) {
+                        return null
+                    }
+                    val length = bytes[at].toInt() and 0xff
+                    at++
+                    if (length > LOOK_WORD_MAX || at + length > bytes.size) {
+                        return null
+                    }
+                    words[i] = String(bytes, at, length, Charsets.UTF_8)
+                    at += length
+                }
+                return if (at == bytes.size) Look(numbers, words) else null
+            }
+        }
+    }
+
+    /** How the pet that lives here looks now, handed back on the main thread. Nothing if it has not started. */
+    fun look(then: (Look) -> Unit) {
+        handler.post {
+            if (!started) {
+                return@post
+            }
+            val numbers = IntArray(Look.NUMBERS)
+            val words = PetNative.look(numbers) ?: return@post
+            main.post { then(Look(numbers, words)) }
+        }
+    }
+
+    private var mirroring = false
+
+    /**
+     * For a watch that shows a phone's pet: the pet's square, with no pet
+     * living behind it. Nothing is loaded, nothing lives and nothing is
+     * saved; the square stays empty until show(). Use this or start(), not
+     * both. side is the square's side in pixels.
+     */
+    fun startMirror(side: Int) {
+        if (size == 0) {
+            size = side
+        }
+        handler.post {
+            if (started || mirroring) {
+                return@post
+            }
+            mirroring = true
+            PetNative.mirrorStart(size)
+            PetNative.shown(visible)
+            loop.run()
+        }
+    }
+
+    /**
+     * Draws the pet as look says. then hears, on the main thread, whether it
+     * could: not if the other device's app is older or newer than this one
+     * and counts the pet's forms differently.
+     */
+    fun show(look: Look, then: (Boolean) -> Unit) {
+        handler.post {
+            val drawn = mirroring && PetNative.mirrorShow(look.numbers)
+            main.post { then(drawn) }
+        }
+    }
+
     /** The app came into sight, or went out of it. */
     fun shown(now: Boolean) {
         visible = now
         handler.post {
-            if (started) {
+            if (started || mirroring) {
                 PetNative.shown(now)
             }
             // Out of sight the loop runs slowly; do not make a return wait for it.
@@ -630,6 +738,13 @@ object Pet {
 
     private val loop = object : Runnable {
         override fun run() {
+            if (mirroring) {
+                // A picture only: drawn while in sight, and not run at all out of it.
+                if (visible) {
+                    handler.postDelayed(this, PetNative.tick().coerceIn(5, 16).toLong())
+                }
+                return
+            }
             if (!started) {
                 return
             }

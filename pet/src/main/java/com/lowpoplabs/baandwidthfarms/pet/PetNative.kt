@@ -17,6 +17,9 @@ internal object PetNative {
     external fun tick(): Int
     external fun setPower(percent: Int, charging: Boolean)
     external fun shown(visible: Boolean)
+    external fun look(numbers: IntArray): Array<String>?
+    external fun mirrorStart(size: Int)
+    external fun mirrorShow(numbers: IntArray): Boolean
     external fun saveNow()
     external fun describe(): String
     external fun takeSound(): ShortArray?

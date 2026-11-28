@@ -7,17 +7,18 @@ val appVersion = rootProject.file("version.txt").readLines().first().trim()
 val appVersionCode = appVersion.split('.').map { it.toInt() }.let { it[0] * 10000 + it[1] * 100 + it[2] }
 
 /*
- * Baandwidth Farms for Wear OS: a watch app of its own, on the same pet as
- * the phone app (the pet module). It is a skeleton so far: it shows the pet,
- * and does not listen yet. Only the debug build is made; signing a release
- * comes with the first release, as in the phone module.
+ * Baandwidth Farms for Wear OS: a window onto the phone's pet. The phone
+ * listens and keeps the pet; the watch draws it with the same shared code
+ * (the pet module) and holds no pet of its own. Only the debug build is
+ * made; signing a release comes with the first release, as in the phone
+ * module.
  */
 android {
     namespace = "com.lowpoplabs.baandwidthfarms.wear"
     compileSdk = 37
 
     defaultConfig {
-        // The phone app's own name: a watch and a phone are different devices, and each holds its own pet.
+        // The phone app's own name: Android lets a watch app and a phone app speak to each other only under one name.
         applicationId = "com.lowpoplabs.baandwidthfarms"
         minSdk = 31         // as the pet module; in practice Wear OS 4 (Android 13) and later
         targetSdk = 36

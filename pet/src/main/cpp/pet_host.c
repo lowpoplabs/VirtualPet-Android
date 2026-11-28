@@ -28,6 +28,7 @@
 #include "pet_sense.h"
 #include "pet_sound.h"
 #include "pet_ui.h"
+#include "pet_view.h"   /* the shared code's own header: see "A mirror" below */
 
 /*
  * The shared app draws the pet's square and nothing else (pet_only). Every
@@ -303,6 +304,30 @@ static void log_cb(lv_log_level_t level, const char *text)
 /* ---- What Kotlin calls ---------------------------------------------------- */
 
 static bool s_started;
+static bool s_mirror;       /* no pet lives here: the square shows another device's (see "A mirror" below) */
+
+/* LVGL, and the square it draws into, at the size asked for. Once. */
+static void screen_begin(int size)
+{
+    lv_init();
+    lv_log_register_print_cb(log_cb);
+    lv_tick_set_cb(tick_cb);
+
+    s_size = size < SIZE_MIN ? SIZE_MIN : (size > SIZE_MAX ? SIZE_MAX : size);
+    size_t bytes = (size_t)s_size * s_size * sizeof(uint16_t);
+    bytes = (bytes + 63) & ~(size_t)63;
+    uint16_t *frame = aligned_alloc(64, bytes);
+    memset(frame, 0, bytes);
+    s_frame = frame;
+
+    lv_display_t *disp = lv_display_create(s_size, s_size);
+    lv_display_set_buffers(disp, s_frame, NULL, (uint32_t)bytes, LV_DISPLAY_RENDER_MODE_DIRECT);
+    lv_display_set_flush_cb(disp, flush_cb);
+
+    lv_indev_t *finger = lv_indev_create();
+    lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(finger, touch_cb);
+}
 
 JNI(jstring, sharedVersion)(JNIEnv *env, jobject self)
 {
@@ -319,7 +344,7 @@ JNI(void, start)(JNIEnv *env, jobject self, jstring dir, jstring version, jint s
                  jboolean test)
 {
     LV_UNUSED(self);
-    if (s_started) {
+    if (s_started || s_mirror) {
         return;
     }
     s_started = true;
@@ -331,26 +356,9 @@ JNI(void, start)(JNIEnv *env, jobject self, jstring dir, jstring version, jint s
     snprintf(s_version, sizeof(s_version), "%s", text);
     (*env)->ReleaseStringUTFChars(env, version, text);
 
-    lv_init();
-    lv_log_register_print_cb(log_cb);
-    lv_tick_set_cb(tick_cb);
-
-    s_size = size < SIZE_MIN ? SIZE_MIN : (size > SIZE_MAX ? SIZE_MAX : size);
-    size_t bytes = (size_t)s_size * s_size * sizeof(uint16_t);
-    bytes = (bytes + 63) & ~(size_t)63;
-    uint16_t *frame = aligned_alloc(64, bytes);
-    memset(frame, 0, bytes);
-    s_frame = frame;
+    screen_begin(size);
     s_hal.pet_size = s_size;
     s_hal.test_build = test;
-
-    lv_display_t *disp = lv_display_create(s_size, s_size);
-    lv_display_set_buffers(disp, s_frame, NULL, (uint32_t)bytes, LV_DISPLAY_RENDER_MODE_DIRECT);
-    lv_display_set_flush_cb(disp, flush_cb);
-
-    lv_indev_t *finger = lv_indev_create();
-    lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
-    lv_indev_set_read_cb(finger, touch_cb);
 
     sense_log_dir(s_dir);
     pet_app_start(&s_hal);
@@ -374,7 +382,7 @@ JNI(jint, tick)(JNIEnv *env, jobject self)
 {
     LV_UNUSED(env);
     LV_UNUSED(self);
-    if (!s_started) {
+    if (!s_started && !s_mirror) {
         return 1000;
     }
     uint32_t wait = lv_timer_handler();
@@ -399,6 +407,10 @@ JNI(void, shown)(JNIEnv *env, jobject self, jboolean visible)
 {
     LV_UNUSED(env);
     LV_UNUSED(self);
+    if (s_mirror) {
+        pet_view_set_paused(!visible);      /* nothing is animated unseen */
+        return;
+    }
     if (!s_started) {
         return;
     }
@@ -414,6 +426,109 @@ JNI(void, shown)(JNIEnv *env, jobject self, jboolean visible)
     if (pet_app_screen_dark() == (bool)visible) {
         pet_app_button();
     }
+}
+
+/* ---- A mirror: another device's pet, drawn here ---------------------------- */
+
+/*
+ * A watch beside a phone holds no pet of its own: the phone listens, feeds
+ * the pet and keeps it, and tells the watch how the pet looks. So here the
+ * shared app is never started (nothing lives, nothing is saved); only its
+ * drawing of the pet runs, and is told what to draw.
+ *
+ * pet_view.h is the shared code's own header, not one of those it offers to
+ * platforms. The watch project has been asked to offer this properly; until
+ * it does, a moved pin that changes these calls stops the build here.
+ */
+
+#define LOOK_NUMBERS 9      /* away, stage, form, underfed, mood, action, stomach in percent, stages, forms */
+#define LOOK_WORDS   4      /* name, "juvenile Grazer", the mood in a word, what the bell is about */
+
+static void put(JNIEnv *env, jobjectArray list, int i, const char *text);
+
+/*
+ * How the pet that lives here looks at this moment, for a mirror elsewhere.
+ * No names of anything heard are in it, and no places.
+ */
+JNI(jobjectArray, look)(JNIEnv *env, jobject self, jintArray numbers)
+{
+    LV_UNUSED(self);
+    if (!s_started || !numbers || (*env)->GetArrayLength(env, numbers) < LOOK_NUMBERS) {
+        return NULL;
+    }
+    jobjectArray words = (*env)->NewObjectArray(env, LOOK_WORDS, (*env)->FindClass(env, "java/lang/String"), NULL);
+    if (!words) {
+        return NULL;
+    }
+    const pet_t *pet = pet_app_pet();
+    const char *mood_text = pet_app_mood_text();
+    /* The face the shared app draws: a low battery makes it sleepy whatever else is going on. */
+    pet_mood_t mood = strcmp(mood_text, "drowsy") == 0 ? PET_MOOD_SLEEPY : pet_mood(pet);
+    float full = pet->tune.stomach_max > 0 ? pet->stomach * 100 / pet->tune.stomach_max : 0;
+    jint n[LOOK_NUMBERS] = {
+        pet->away, pet->stage, pet->form, pet->is_static, mood,
+        ACT_IDLE,       /* what it is doing is not offered to platforms yet: the mirror stands and breathes */
+        (jint)(full < 0 ? 0 : (full > 100 ? 100 : full)), STAGE_COUNT, FORM_COUNT,
+    };
+    (*env)->SetIntArrayRegion(env, numbers, 0, LOOK_NUMBERS, n);
+
+    char buf[200];
+    put(env, words, 0, pet->name);
+    pet_app_line(PET_LINE_STAGE, buf, sizeof(buf));
+    put(env, words, 1, buf);
+    put(env, words, 2, mood_text);
+    pet_app_line(PET_LINE_BELL, buf, sizeof(buf));
+    put(env, words, 3, buf);
+    return words;
+}
+
+/* Starts LVGL and the pet's drawing, with no pet: the square is empty until mirrorShow(). */
+JNI(void, mirrorStart)(JNIEnv *env, jobject self, jint size)
+{
+    LV_UNUSED(env);
+    LV_UNUSED(self);
+    if (s_started || s_mirror) {
+        return;
+    }
+    s_mirror = true;
+    screen_begin(size);
+
+    lv_obj_t *scr = lv_screen_active();
+    lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+    pet_view_set_size(s_size);
+    pet_view_set_look(STAGE_EGG, FORM_NONE, false);
+    pet_view_create(scr);
+    pet_view_set_empty(true);
+}
+
+/*
+ * Draws the pet as the other device says it looks. The numbers came over a
+ * link: each is checked. False, and the square is left empty, when the other
+ * device counts the stages or forms differently (its app is older or newer
+ * than this one), since its numbers would then draw the wrong pet here.
+ */
+JNI(jboolean, mirrorShow)(JNIEnv *env, jobject self, jintArray numbers)
+{
+    LV_UNUSED(self);
+    if (!s_mirror || !numbers || (*env)->GetArrayLength(env, numbers) < LOOK_NUMBERS) {
+        return JNI_FALSE;
+    }
+    jint n[LOOK_NUMBERS];
+    (*env)->GetIntArrayRegion(env, numbers, 0, LOOK_NUMBERS, n);
+    bool known = n[7] == STAGE_COUNT && n[8] == FORM_COUNT && n[1] >= 0 && n[1] < STAGE_COUNT && n[2] >= 0
+                 && n[2] < FORM_COUNT && n[4] >= PET_MOOD_HAPPY && n[4] <= PET_MOOD_QUEASY && n[5] >= 0
+                 && n[5] < ACT_COUNT;
+    if (!known || n[0]) {
+        pet_view_set_empty(true);
+        return known ? JNI_TRUE : JNI_FALSE;
+    }
+    pet_view_set_look((pet_stage_t)n[1], (pet_form_t)n[2], n[3] != 0);
+    pet_view_set_empty(false);
+    pet_view_set_mood((pet_mood_t)n[4]);
+    pet_view_set_action((pet_action_t)n[5]);
+    return JNI_TRUE;
 }
 
 JNI(void, saveNow)(JNIEnv *env, jobject self)
