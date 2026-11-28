@@ -10,7 +10,7 @@ around it; the one thing it ever connects to is another of your own devices,
 to move a pet (see Privacy). By **LowPopLabs**.
 
 <!-- lpl:links -->
-**[Download v0.1.0](https://github.com/lowpoplabs/VirtualPet-Android/releases/latest)** · **[Install](https://lowpoplabs.github.io/VirtualPet/#install-android)** · **[Changelog](CHANGELOG.md)** · **[Ko-fi](https://ko-fi.com/lowpoplabs)**
+**[Download v0.2.0](https://github.com/lowpoplabs/VirtualPet-Android/releases/latest)** · **[Install](https://lowpoplabs.github.io/VirtualPet/#install-android)** · **[Changelog](CHANGELOG.md)** · **[Ko-fi](https://ko-fi.com/lowpoplabs)**
 <!-- /lpl:links -->
 
 **Status:** early. It has been tried on one phone. To install it, download
