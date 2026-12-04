@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Test builds only: nothing here is in a release. It adds the phone's half of
+    the link to the Wear OS watch app, which is not released yet. A release is
+    to carry it only once the owner has worded what the app says it connects
+    to, and decided on shipping Google's library.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Answers the owner's own Wear OS watch when it asks how the pet looks. Android starts it
+             only for that ask, and only for the app of this name and signature on a paired watch. -->
+        <service
+            android:name=".WatchLink"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/baandwidthfarms/look/ask"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

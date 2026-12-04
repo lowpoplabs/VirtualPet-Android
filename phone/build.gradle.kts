@@ -104,5 +104,5 @@ dependencies {
     implementation(project(":pet"))
     // Google's library for Android's own link between a phone and its Wear OS watch: the watch asks
     // how the pet looks and the phone answers (WatchLink.kt). It is not open source.
-    implementation("com.google.android.gms:play-services-wearable:20.0.1")
+    debugImplementation("com.google.android.gms:play-services-wearable:20.0.1")
 }

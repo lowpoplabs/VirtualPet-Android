@@ -1,8 +1,61 @@
 # Changelog
 
-All notable changes to Baandwidth Farms for Android (a virtual pet that eats the Wi-Fi and
-Bluetooth it hears nearby, by LowPopLabs). The version is in `version.txt`. Each entry also
+All notable changes to Baandwidth Farms for Android (a virtual pet that eats the Wi-Fi,
+Bluetooth and mobile phone towers it hears nearby, by LowPopLabs). The version is in `version.txt`. Each entry also
 says which version of the watch project's shared pet code it was built with.
+
+## 0.3.0 - 2026-12-04
+
+Shared pet code: 0.4.20.
+
+### Added
+- **Mobile phone towers are food.** The pet now also eats the towers the phone hears,
+  once a day each, in a food group of their own on the diet chart. There are four tower
+  foods: far tower, city tower, rare tower, and the tower in use. Towers are not scanned
+  for: the phone's own radio hears them anyway, and the app asks it what it hears about
+  every half minute, along with Wi-Fi. A phone with no SIM still hears towers.
+- **The Lookout**, a new animal, for a pet whose diet is at least 30% towers.
+- **Three tower badges:** Signal bars for a first tower, Tower gourmet for tasting all
+  four tower foods, and Towers, in bronze, silver and gold at 100, 1,000 and 5,000 towers
+  eaten by all your pets together.
+- **Towers as a favourite food**, on the pet's card.
+- The food-dex and the Badges page each have a Towers section. Phone settings says when
+  towers were last heard, and asks whether Location is switched on if none are.
+- The meal log (Dev log) has a row for each tower eaten, with its generation, its band
+  and whether it is the one in use, and counts towers in each scan row.
+
+### Changed
+- **Move or visit is reworded** so it can be followed without knowing how it works. A
+  **move** sends the pet across; a **visit** shares the farm and badges, and the pet
+  stays. With the watch, start on the watch, then tap "Call the other device" on the
+  phone, whichever way the pet is going. The page names the watch's buttons as watch
+  firmware 0.4.19 and later have them.
+- **The privacy promise, in the new words.** Baandwidth Farms only listens, with one
+  exception: while you have "Move or visit" open on two of your own devices, they connect
+  to each other over Bluetooth to move a pet and share your farm and badges. It connects
+  to nothing else, ever, and the listening itself never connects or pairs.
+- **What tells one tower from another is treated as an address is:** used in memory, to
+  eat each tower once a day, and never stored or logged. Only how many towers were eaten
+  is kept, never which. No position is read. There is no new permission: Android answers
+  with the Location permission the app already asks for Wi-Fi.
+- **The save has a new format.** A pet from 0.2.0 is kept when you update, and a pet
+  file written by 0.2.0 can still be received. Going back to 0.2.0 afterwards is not
+  possible without starting a new egg, and 0.2.0 cannot receive a pet or a pet file from
+  this version.
+- A pet moves between this version and a watch on firmware 0.4.19 or later. A device on
+  an older version refuses a pet from a newer one and says which to update; a visit
+  still works.
+
+### Known limits
+- The worth of each tower food and the Lookout's 30% are first values and may change.
+- On an open motorway the pet often does not notice it is riding: there are too few
+  networks by the road for it to tell.
+- A phone asleep in a pocket hears Bluetooth and towers but little Wi-Fi, because
+  Android grants a sleeping phone few Wi-Fi scans.
+- Towers from the second and third generation count as far towers, since Android gives
+  no band for them.
+- Tried on two Galaxy S22+ phones on Android 16. One of them never reported a rare
+  tower, so Tower gourmet cannot be earned everywhere.
 
 ## 0.2.0 - 2026-11-27
 

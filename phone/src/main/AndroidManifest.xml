@@ -72,19 +72,5 @@
             android:name=".ListenService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|location" />
-
-        <!-- Answers the owner's own Wear OS watch when it asks how the pet looks. Android starts it
-             only for that ask, and only for the app of this name and signature on a paired watch. -->
-        <service
-            android:name=".WatchLink"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
-                <data
-                    android:host="*"
-                    android:pathPrefix="/baandwidthfarms/look/ask"
-                    android:scheme="wear" />
-            </intent-filter>
-        </service>
     </application>
 </manifest>

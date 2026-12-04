@@ -84,7 +84,7 @@ no position is read either way.
 | `VirtualPet/` | The watch project, as a git submodule pinned to one commit. Only `VirtualPet/app/` is used here: the shared pet code (`app/src`, `app/include`). |
 | `pet/` | The pet, for Android: the shared code and LVGL built with the NDK, the host that stands in for the watch (`pet/src/main/cpp/pet_host.c`: screen, touch, time, battery, saving, sound), and the Kotlin that runs it. Apart from the apps so that both use the same one. |
 | `phone/` | The phone app. |
-| `wear/` | The Wear OS watch app, just begun: it is to show the phone's pet on the watch's face, and does not listen. It asks the phone over Android's own link between a watch and its phone, which uses Google's `play-services-wearable` library. Not yet tried on a watch, and not in any release. |
+| `wear/` | The Wear OS watch app, just begun: it is to show the phone's pet on the watch's face, and does not listen. It asks the phone over Android's own link between a watch and its phone, which uses Google's `play-services-wearable` library. Tried on a Galaxy Watch4 with test builds. It is not in any release, and the phone's half of the link (`phone/src/debug`) is in test builds only. |
 
 ## Build
 
